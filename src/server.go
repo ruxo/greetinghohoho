@@ -19,6 +19,8 @@ import (
 //go:embed web
 var webFS embed.FS
 
+const defaultMaxPhotoBytes = 20 << 20
+
 // Config is read from the environment in main.go.
 type Config struct {
 	BaseURL       string // e.g. https://greeting.ruxoz.net, used for share-preview tags
@@ -42,16 +44,20 @@ func NewServer(cfg Config, store CardStore, visits *Visits, log *slog.Logger) (*
 	if err != nil {
 		return nil, err
 	}
-	pages, err := template.ParseFS(sub, "index.html", "card.html", "missing.html")
+	pages, err := template.ParseFS(sub, "index.html", "card.html", "missing.html", "error.html")
 	if err != nil {
 		return nil, err
 	}
 	if cfg.MaxPhotoBytes <= 0 {
-		cfg.MaxPhotoBytes = 3 << 20
+		cfg.MaxPhotoBytes = defaultMaxPhotoBytes
+	}
+	static, err := gzipStatic(sub, http.FileServerFS(sub))
+	if err != nil {
+		return nil, err
 	}
 	return &Server{
 		cfg: cfg, store: store, now: time.Now, pages: pages,
-		static: http.FileServerFS(sub),
+		static: static,
 		visits: visits,
 		log:    log,
 	}, nil
@@ -65,8 +71,6 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/config", s.handleConfig)
 	mux.HandleFunc("POST /api/cards", s.handleCreate)
 	mux.HandleFunc("GET /api/cards/{id}", s.handleGet)
-	mux.HandleFunc("PUT /api/cards/{id}", s.handleUpdate)
-	mux.HandleFunc("DELETE /api/cards/{id}", s.handleDelete)
 	mux.HandleFunc("GET /stats", s.handleStats)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok")) })
 	for _, p := range []string{"/css/", "/js/", "/fonts/", "/og/", "/favicon.svg"} {
@@ -119,11 +123,13 @@ func (s *Server) handleCardPage(w http.ResponseWriter, r *http.Request) {
 	s.visits.Count(w, r)
 	id := r.PathValue("id")
 	c, err := s.store.Get(id)
-	if err != nil {
-		if !errors.Is(err, ErrNotFound) {
-			s.log.Error("get card", "err", err)
-		}
+	if errors.Is(err, ErrNotFound) {
 		s.render(w, http.StatusNotFound, "missing.html", pageData{BaseURL: s.baseURL(r), Title: "Card not found"})
+		return
+	}
+	if err != nil {
+		s.log.Error("get card", "id", id, "err", err)
+		s.render(w, http.StatusInternalServerError, "error.html", pageData{BaseURL: s.baseURL(r), Title: "Something went wrong"})
 		return
 	}
 	pc := c.Public()
@@ -165,19 +171,32 @@ func (s *Server) render(w http.ResponseWriter, status int, name string, data pag
 func (s *Server) handlePhoto(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	c, err := s.store.Get(id)
-	if err != nil || c.Photo == "" {
+	if err != nil {
+		s.photoFailed(w, r, err)
+		return
+	}
+	if c.Photo == "" {
 		http.NotFound(w, r)
 		return
 	}
 	f, err := s.store.OpenPhoto(id)
 	if err != nil {
-		http.NotFound(w, r)
+		s.photoFailed(w, r, err)
 		return
 	}
 	defer f.Close()
 	w.Header().Set("Content-Type", c.Photo)
 	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-	http.ServeContent(w, r, "", c.UpdatedAt, f)
+	http.ServeContent(w, r, "", c.WrittenAt, f)
+}
+
+func (s *Server) photoFailed(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	s.log.Error("get photo", "id", r.PathValue("id"), "err", err)
+	http.Error(w, "internal error", http.StatusInternalServerError)
 }
 
 // handleStats shows the visitor counter, only when STATS_KEY is set and given.
@@ -209,12 +228,12 @@ func (s *Server) handleGet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCreate(w http.ResponseWriter, r *http.Request) {
-	draft, photo, ctype, err := s.readForm(w, r, GreetingChristmas)
+	draft, photo, ctype, err := s.readForm(w, r)
 	if err != nil {
 		s.badForm(w, err)
 		return
 	}
-	c, token, err := NewCard(draft, s.now())
+	c, err := NewCard(draft, s.now())
 	if err != nil {
 		s.internal(w, err)
 		return
@@ -232,89 +251,32 @@ func (s *Server) handleCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	s.log.Info("card created", "id", c.ID, "design", c.Design, "lang", c.Lang)
 	writeJSON(w, http.StatusCreated, map[string]any{
-		"card": c.Public(), "editToken": token, "url": s.baseURL(r) + "/c/" + c.ID,
+		"card": c.Public(), "url": s.baseURL(r) + "/c/" + c.ID,
 	})
 }
 
-func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request) {
-	c, ok := s.ownedCard(w, r)
-	if !ok {
-		return
-	}
-	draft, photo, ctype, err := s.readForm(w, r, c.Greeting.orChristmas())
-	if err != nil {
-		s.badForm(w, err)
-		return
-	}
-	c = c.Apply(draft, s.now())
-	switch {
-	case photo != nil:
-		if err := s.store.PutPhoto(c.ID, bytes.NewReader(photo)); err != nil {
-			s.internal(w, err)
-			return
-		}
-		c.Photo = ctype
-	case r.FormValue("removePhoto") == "1":
-		if err := s.store.DeletePhoto(c.ID); err != nil {
-			s.internal(w, err)
-			return
-		}
-		c.Photo = ""
-	}
-	if err := s.store.Save(c); err != nil {
-		s.internal(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"card": c.Public(), "url": s.baseURL(r) + "/c/" + c.ID})
-}
-
-func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
-	c, ok := s.ownedCard(w, r)
-	if !ok {
-		return
-	}
-	if err := s.store.Delete(c.ID); err != nil {
-		s.notFoundOrError(w, err)
-		return
-	}
-	s.log.Info("card deleted", "id", c.ID)
-	w.WriteHeader(http.StatusNoContent)
-}
-
-// ownedCard loads the card in the path and checks the Bearer edit token.
-func (s *Server) ownedCard(w http.ResponseWriter, r *http.Request) (Card, bool) {
-	c, err := s.store.Get(r.PathValue("id"))
-	if err != nil {
-		s.notFoundOrError(w, err)
-		return Card{}, false
-	}
-	tok, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !c.Owns(strings.TrimSpace(tok)) {
-		writeError(w, http.StatusForbidden, "not_owner", nil)
-		return Card{}, false
-	}
-	return c, true
-}
-
+var errCardTooBig = errors.New("card too big")
 var errPhotoTooBig = errors.New("photo too big")
 var errPhotoType = errors.New("photo must be JPEG, PNG or WebP")
 
-func (s *Server) readForm(w http.ResponseWriter, r *http.Request, defaultGreeting Greeting) (Draft, []byte, string, error) {
+func (s *Server) readForm(w http.ResponseWriter, r *http.Request) (Draft, []byte, string, error) {
 	r.Body = http.MaxBytesReader(w, r.Body, s.cfg.MaxPhotoBytes+64<<10)
 	if err := r.ParseMultipartForm(1 << 20); err != nil {
 		var mbe *http.MaxBytesError
 		if errors.As(err, &mbe) {
-			return Draft{}, nil, "", errPhotoTooBig
+			return Draft{}, nil, "", errCardTooBig
+		}
+		// Go's own cap on a form's text fields, about 11 MB here. Read the rest of the body
+		// first, or the connection is reset and the browser never sees the answer.
+		if errors.Is(err, multipart.ErrMessageTooLarge) {
+			_, _ = io.Copy(io.Discard, r.Body)
+			return Draft{}, nil, "", errCardTooBig
 		}
 		return Draft{}, nil, "", err
 	}
-	greeting := Greeting(strings.TrimSpace(r.FormValue("greeting")))
-	if greeting == "" {
-		greeting = defaultGreeting
-	}
 	d, err := Draft{
 		Design: Design(r.FormValue("design")), Lang: Lang(r.FormValue("lang")),
-		Greeting: greeting,
+		Greeting: Greeting(r.FormValue("greeting")),
 		To:       r.FormValue("to"), Message: r.FormValue("message"), From: r.FormValue("from"),
 		TimeZone: r.FormValue("timeZone"),
 	}.Normalize()
@@ -354,6 +316,8 @@ func (s *Server) badForm(w http.ResponseWriter, err error) {
 	switch {
 	case errors.As(err, &ve):
 		writeError(w, http.StatusBadRequest, "invalid", ve.Fields)
+	case errors.Is(err, errCardTooBig):
+		writeError(w, http.StatusRequestEntityTooLarge, "card_too_big", nil)
 	case errors.Is(err, errPhotoTooBig):
 		writeError(w, http.StatusRequestEntityTooLarge, "photo_too_big", nil)
 	case errors.Is(err, errPhotoType):

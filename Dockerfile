@@ -1,7 +1,7 @@
 # Build: docker build -t greeting .
 # Run:   see README.md (the data folder must be mapped to a host path).
 
-FROM golang:1.24-alpine AS build
+FROM golang:1.27-alpine AS build
 WORKDIR /src
 COPY src/go.mod ./
 COPY src/ ./

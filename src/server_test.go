@@ -9,12 +9,18 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
 func newTestServer(t *testing.T) (*httptest.Server, *Visits) {
+	t.Helper()
+	return newTestServerWith(t, Config{BaseURL: "https://greeting.example"})
+}
+
+func newTestServerWith(t *testing.T, cfg Config) (*httptest.Server, *Visits) {
 	t.Helper()
 	dir := t.TempDir()
 	store, err := NewFileStore(dir)
@@ -25,7 +31,7 @@ func newTestServer(t *testing.T) (*httptest.Server, *Visits) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv, err := NewServer(Config{BaseURL: "https://greeting.example"}, store, visits, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv, err := NewServer(cfg, store, visits, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,9 +52,8 @@ func form(t *testing.T, fields map[string]string) (*bytes.Buffer, string) {
 }
 
 type created struct {
-	Card      PublicCard `json:"card"`
-	EditToken string     `json:"editToken"`
-	URL       string     `json:"url"`
+	Card PublicCard `json:"card"`
+	URL  string     `json:"url"`
 }
 
 func TestCardShareImages(t *testing.T) {
@@ -115,7 +120,7 @@ func create(t *testing.T, ts *httptest.Server, fields map[string]string) (create
 	return c, res.StatusCode
 }
 
-func TestCreateViewEditDelete(t *testing.T) {
+func TestCreateAndView(t *testing.T) {
 	ts, _ := newTestServer(t)
 	c, code := create(t, ts, map[string]string{
 		"design": "tuktuk", "lang": "th", "to": "แม่", "message": "สุขสันต์วันคริสต์มาส\r\n\r\n\r\nรักนะ", "from": "ลูก", "timeZone": "Asia/Bangkok",
@@ -123,7 +128,7 @@ func TestCreateViewEditDelete(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("create: %d", code)
 	}
-	if !ValidID(c.Card.ID) || c.EditToken == "" || c.URL != "https://greeting.example/c/"+c.Card.ID {
+	if !ValidID(c.Card.ID) || c.URL != "https://greeting.example/c/"+c.Card.ID {
 		t.Fatalf("unexpected create result: %+v", c)
 	}
 	if c.Card.Greeting != GreetingChristmas {
@@ -136,48 +141,12 @@ func TestCreateViewEditDelete(t *testing.T) {
 		t.Errorf("date not stamped: %+v", c.Card)
 	}
 
-	// The friend's page carries the card and Thai share text, never the token.
+	// The friend's page carries the card and Thai share text.
 	res, _ := http.Get(ts.URL + "/c/" + c.Card.ID)
 	page, _ := io.ReadAll(res.Body)
 	res.Body.Close()
-	if res.StatusCode != 200 || !strings.Contains(string(page), "การ์ดคริสต์มาสจาก ลูก") || strings.Contains(string(page), c.EditToken) {
+	if res.StatusCode != 200 || !strings.Contains(string(page), "การ์ดคริสต์มาสจาก ลูก") {
 		t.Fatalf("card page wrong: %d", res.StatusCode)
-	}
-
-	// Editing needs the token.
-	body, ct := form(t, map[string]string{"design": "forest", "lang": "en", "message": "Hi", "from": "Me"})
-	req, _ := http.NewRequest(http.MethodPut, ts.URL+"/api/cards/"+c.Card.ID, body)
-	req.Header.Set("Content-Type", ct)
-	req.Header.Set("Authorization", "Bearer wrong")
-	if res, _ := http.DefaultClient.Do(req); res.StatusCode != http.StatusForbidden {
-		t.Fatalf("edit with wrong token: %d", res.StatusCode)
-	}
-	fields := map[string]string{"design": "forest", "lang": "en", "message": "Hi", "from": "Me", "greeting": "new-year"}
-	for range 2 {
-		body, ct = form(t, fields)
-		req, _ = http.NewRequest(http.MethodPut, ts.URL+"/api/cards/"+c.Card.ID, body)
-		req.Header.Set("Content-Type", ct)
-		req.Header.Set("Authorization", "Bearer "+c.EditToken)
-		res, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var updated created
-		err = json.NewDecoder(res.Body).Decode(&updated)
-		res.Body.Close()
-		if err != nil || res.StatusCode != http.StatusOK || updated.Card.Greeting != GreetingNewYear {
-			t.Fatalf("edit: status %d, greeting %q, error %v", res.StatusCode, updated.Card.Greeting, err)
-		}
-		delete(fields, "greeting") // Older clients can edit the card without changing its banner.
-	}
-
-	req, _ = http.NewRequest(http.MethodDelete, ts.URL+"/api/cards/"+c.Card.ID, nil)
-	req.Header.Set("Authorization", "Bearer "+c.EditToken)
-	if res, _ := http.DefaultClient.Do(req); res.StatusCode != http.StatusNoContent {
-		t.Fatalf("delete: %d", res.StatusCode)
-	}
-	if res, _ := http.Get(ts.URL + "/c/" + c.Card.ID); res.StatusCode != http.StatusNotFound {
-		t.Fatalf("deleted card still there: %d", res.StatusCode)
 	}
 }
 
@@ -191,6 +160,49 @@ func TestCreateNeedsMessageAndName(t *testing.T) {
 	}
 	if _, code := create(t, ts, map[string]string{"design": "forest", "lang": "en", "greeting": "nope", "message": "x", "from": "y"}); code != http.StatusBadRequest {
 		t.Fatalf("want 400 for unknown greeting, got %d", code)
+	}
+}
+
+func TestTooMuchTextIsNotBlamedOnThePhoto(t *testing.T) {
+	for name, tc := range map[string]struct {
+		maxPhoto int64
+		text     int
+	}{
+		"over the whole-card cap": {1 << 10, 100 << 10},
+		"over Go's text cap":      {defaultMaxPhotoBytes, 12 << 20},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ts, _ := newTestServerWith(t, Config{MaxPhotoBytes: tc.maxPhoto})
+			body, ct := form(t, map[string]string{"design": "forest", "lang": "en", "from": "Me", "message": strings.Repeat("x", tc.text)})
+			req := httptest.NewRequest(http.MethodPost, "/api/cards", body)
+			req.Header.Set("Content-Type", ct)
+			rec := httptest.NewRecorder()
+			ts.Config.Handler.ServeHTTP(rec, req)
+			if rec.Code != http.StatusRequestEntityTooLarge || !strings.Contains(rec.Body.String(), `"card_too_big"`) {
+				t.Fatalf("got %d %s", rec.Code, rec.Body)
+			}
+		})
+	}
+}
+
+func TestUnreadableCardIsNotReportedMissing(t *testing.T) {
+	ts, visits := newTestServer(t)
+	id, err := newGUID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(filepath.Dir(visits.path), "cards", id+".json"), []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"/c/", "/p/", "/api/cards/"} {
+		res, err := http.Get(ts.URL + p + id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != http.StatusInternalServerError {
+			t.Errorf("%s: want 500, got %d", p, res.StatusCode)
+		}
 	}
 }
 

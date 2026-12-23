@@ -15,10 +15,8 @@ import (
 type CardStore interface {
 	Get(id string) (Card, error)
 	Save(c Card) error
-	Delete(id string) error
 	PutPhoto(id string, r io.Reader) error
 	OpenPhoto(id string) (*os.File, error)
-	DeletePhoto(id string) error
 }
 
 type FileStore struct {
@@ -69,20 +67,6 @@ func (s *FileStore) Save(c Card) error {
 	return s.writeAtomic(s.cardPath(c.ID), func(w io.Writer) error { _, err := w.Write(b); return err })
 }
 
-func (s *FileStore) Delete(id string) error {
-	if !ValidID(id) {
-		return ErrNotFound
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	_ = os.Remove(s.photoPath(id))
-	err := os.Remove(s.cardPath(id))
-	if errors.Is(err, fs.ErrNotExist) {
-		return ErrNotFound
-	}
-	return err
-}
-
 func (s *FileStore) PutPhoto(id string, r io.Reader) error {
 	if !ValidID(id) {
 		return errors.New("bad card id")
@@ -99,17 +83,6 @@ func (s *FileStore) OpenPhoto(id string) (*os.File, error) {
 		return nil, ErrNotFound
 	}
 	return f, err
-}
-
-func (s *FileStore) DeletePhoto(id string) error {
-	if !ValidID(id) {
-		return ErrNotFound
-	}
-	err := os.Remove(s.photoPath(id))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	return err
 }
 
 // writeAtomic writes to a temp file in the same volume and renames it into place,

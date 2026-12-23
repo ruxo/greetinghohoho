@@ -21,7 +21,7 @@ Everything the site writes goes into the one folder mapped to `/data`:
 
 ```
 data/
-  cards/<guid>.json    one file per card (text, design, language, date, edit-key hash)
+  cards/<guid>.json    one file per card (text, design, language, date)
   photos/<guid>        the card's photo, if it has one
   visitors.json        the visitor counter
   tmp/                 scratch space for safe writes (empty when idle)
@@ -37,6 +37,6 @@ You can clean up by hand: deleting `cards/<guid>.json` (and `photos/<guid>`) rem
 | `DATA_DIR` | `/data` in the image | Where cards, photos and the counter are stored. |
 | `ADDR` | `:8080` | Listen address. |
 | `TRUST_PROXY` | `1` in the image | Trust `X-Forwarded-Proto` / `X-Forwarded-Host` from your reverse proxy. |
-| `MAX_PHOTO_BYTES` | `3145728` (3 MB) | Largest photo the server accepts. The browser shrinks photos to 1200 px before upload, so this is rarely hit. |
+| `MAX_PHOTO_BYTES` | `20971520` (20 MB) | Largest photo the server accepts. The browser shrinks photos to 1200 px before upload, so this is rarely hit. |
 | `STATS_KEY` | not set | When set, `/stats?key=<STATS_KEY>` shows the visitor counter. When not set, `/stats` doesn't exist. |
 

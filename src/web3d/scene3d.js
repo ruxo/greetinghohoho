@@ -348,18 +348,17 @@ function wrap(ctx, text, maxW, lang) {
   for (const para of String(text).split("\n")) {
     let line = "";
     for (const tk of tokens(para, lang)) {
-      const tryLine = line + tk;
-      if (ctx.measureText(tryLine).width <= maxW || !line.trim()) {
-        if (ctx.measureText(tryLine).width > maxW) {
-          // a single word wider than the line: break it by letters
-          for (const ch of Array.from(tk)) {
-            if (ctx.measureText(line + ch).width > maxW && line) { lines.push(line); line = ""; }
-            line += ch;
-          }
-        } else line = tryLine;
-      } else {
+      let word = tk;
+      if (line.trim() && ctx.measureText(line + word).width > maxW) {
         lines.push(line.trimEnd());
-        line = tk.trimStart();
+        line = "";
+        word = tk.trimStart();
+      }
+      if (ctx.measureText(line + word).width <= maxW) { line += word; continue; }
+      // a single word wider than the line: break it by letters
+      for (const ch of Array.from(word)) {
+        if (ctx.measureText(line + ch).width > maxW && line) { lines.push(line); line = ""; }
+        line += ch;
       }
     }
     lines.push(line.trimEnd());

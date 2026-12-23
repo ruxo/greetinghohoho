@@ -2,8 +2,6 @@ package main
 
 import (
 	"crypto/rand"
-	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	"strings"
@@ -81,13 +79,10 @@ type Card struct {
 	From      string    `json:"from"`
 	Photo     string    `json:"photo,omitempty"` // content type of the stored photo, empty when none
 	TimeZone  string    `json:"timeZone"`
-	WrittenAt time.Time `json:"writtenAt"` // when the writer last saved it
-	TokenHash string    `json:"tokenHash"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	WrittenAt time.Time `json:"writtenAt"`
 }
 
-// PublicCard is what a friend's browser receives. It never carries the token.
+// PublicCard is what a friend's browser receives.
 type PublicCard struct {
 	ID        string    `json:"id"`
 	Design    Design    `json:"design"`
@@ -105,7 +100,7 @@ func (c Card) Public() PublicCard {
 	p := PublicCard{ID: c.ID, Design: c.Design, Lang: c.Lang, Greeting: c.Greeting.orChristmas(), To: c.To, Message: c.Message, From: c.From,
 		WrittenAt: c.WrittenAt, TimeZone: c.TimeZone}
 	if c.Photo != "" {
-		p.PhotoURL = "/p/" + c.ID + "?v=" + c.UpdatedAt.Format("20060102150405")
+		p.PhotoURL = "/p/" + c.ID
 	}
 	return p
 }
@@ -207,38 +202,16 @@ func cleanText(s string) string {
 	return strings.TrimSpace(strings.Join(out, "\n"))
 }
 
-// NewCard turns a valid draft into a card with a fresh id and edit token.
-// The token is returned once; only its hash is kept.
-func NewCard(d Draft, now time.Time) (Card, string, error) {
+// NewCard turns a valid draft into a card with a fresh id.
+func NewCard(d Draft, now time.Time) (Card, error) {
 	id, err := newGUID()
 	if err != nil {
-		return Card{}, "", err
-	}
-	tok, err := randomHex(24)
-	if err != nil {
-		return Card{}, "", err
+		return Card{}, err
 	}
 	return Card{
 		ID: id, Design: d.Design, Lang: d.Lang, Greeting: d.Greeting, To: d.To, Message: d.Message, From: d.From,
 		TimeZone: d.TimeZone, WrittenAt: now.UTC(),
-		TokenHash: hashToken(tok), CreatedAt: now.UTC(), UpdatedAt: now.UTC(),
-	}, tok, nil
-}
-
-// Apply changes a card's text and design from a valid draft.
-func (c Card) Apply(d Draft, now time.Time) Card {
-	c.Design, c.Lang, c.To, c.Message, c.From, c.TimeZone = d.Design, d.Lang, d.To, d.Message, d.From, d.TimeZone
-	c.Greeting = d.Greeting
-	c.UpdatedAt, c.WrittenAt = now.UTC(), now.UTC()
-	return c
-}
-
-// Owns reports whether token is this card's edit token.
-func (c Card) Owns(token string) bool {
-	if token == "" || c.TokenHash == "" {
-		return false
-	}
-	return subtle.ConstantTimeCompare([]byte(hashToken(token)), []byte(c.TokenHash)) == 1
+	}, nil
 }
 
 // DefaultTimeZone is used when the writer's browser doesn't say its zone.
@@ -278,17 +251,4 @@ func ValidID(id string) bool {
 		}
 	}
 	return true
-}
-
-func randomHex(n int) (string, error) {
-	b := make([]byte, n)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(b), nil
-}
-
-func hashToken(t string) string {
-	h := sha256.Sum256([]byte(t))
-	return hex.EncodeToString(h[:])
 }

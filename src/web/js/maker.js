@@ -12,7 +12,7 @@
     lang: ui,
     photoBlob: null,      // new photo chosen in this session (already resized)
     photoURL: "",         // object URL for the new photo, or the saved photo's URL
-    maxPhoto: 3 << 20,
+    maxPhoto: 20 << 20,
   };
 
   // ---------- preview ----------
@@ -139,7 +139,7 @@
   function showErr(field, msg) { const e = $("err-" + field); if (e) e.textContent = msg; }
   function clearErr(field) { const e = $("err-" + field); if (e) e.textContent = ""; }
   function status(msg) { $("status").textContent = msg || ""; }
-  const errKey = { photo_too_big: "err_photo_too_big", photo_type: "err_photo_type" };
+  const errKey = { card_too_big: "err_card_too_big", photo_too_big: "err_photo_too_big", photo_type: "err_photo_type" };
 
   // ---------- saving ----------
   $("form").addEventListener("submit", async (ev) => {
@@ -202,7 +202,7 @@
 
   function reset() {
     setPhoto(null, "");
-    $("to").value = ""; $("message").value = ""; $("from").value = $("from").value; // keep the sender's name
+    $("to").value = ""; $("message").value = ""; // the sender's name stays
     $("result").classList.add("hidden");
     $("save").textContent = t(ui, "save");
     status(""); count();

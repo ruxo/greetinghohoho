@@ -46,12 +46,6 @@
   function pine(x, base, h, color, trunk = "#4a3020") {
     const w = h * 0.62;
     let p = `<rect x="${(x - w * 0.06).toFixed(1)}" y="${(base - h * 0.14).toFixed(1)}" width="${(w * 0.12).toFixed(1)}" height="${(h * 0.14).toFixed(1)}" fill="${trunk}"/>`;
-    const tiers = [[0.0, 0.48, 1.0], [0.22, 0.72, 0.78], [0.46, 1.0, 0.55]];
-    for (const [top, bot, ww] of tiers) {
-      const yb = base - h * 0.12 - (1 - bot) * h * 0.85 + 0;
-      const yt = base - h * (0.12 + 0.88 * (1 - top * 0)) + top * h * 0.0;
-      void yt;
-    }
     // simple, readable shape
     const b = base - h * 0.12;
     p += `<path d="M${x} ${base - h} L${x + w * 0.28} ${b - h * 0.58} L${x + w * 0.18} ${b - h * 0.58} L${x + w * 0.4} ${b - h * 0.3} L${x + w * 0.28} ${b - h * 0.3} L${x + w * 0.5} ${b} L${x - w * 0.5} ${b} L${x - w * 0.28} ${b - h * 0.3} L${x - w * 0.4} ${b - h * 0.3} L${x - w * 0.18} ${b - h * 0.58} L${x - w * 0.28} ${b - h * 0.58} Z" fill="${color}"/>`;
@@ -269,8 +263,6 @@
     const skyline = svg(520, 210, cut(spire + city, 2));
 
     let tree = "";
-    const tiers = [[95, 40, 75, 150], [95, 80, 66, 120], [95, 120, 56, 90]];
-    void tiers;
     tree += `<rect x="86" y="200" width="18" height="30" fill="#6b4226"/>` +
       `<path d="M95 18 L135 92 H118 L160 156 H138 L182 206 H8 L52 156 H30 L72 92 H55Z" fill="#1f7a5c"/>` +
       `<path d="M95 18 L135 92 H118 L160 156 H138 L182 206 H95Z" fill="#000" opacity="0.14"/>` +

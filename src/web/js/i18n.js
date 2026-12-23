@@ -3,7 +3,6 @@
   "use strict";
   const T = {
     en: {
-      langName: "English",
       title: "Make a holiday card",
       subtitle: "Pick a design, write a few lines, and send your friend their own link.",
       design: "Design",
@@ -35,6 +34,7 @@
       view: "View card",
       another: "Make another card",
       err_required: "Please fill this in.",
+      err_card_too_big: "This card is too big. Please shorten the message or use a smaller photo.",
       err_photo_too_big: "The photo is too big.",
       err_photo_type: "Please use a JPEG, PNG or WebP photo.",
       err_network: "Couldn't reach the server. Please try again.",
@@ -57,11 +57,8 @@
       readMessage: "Read the message",
       closeLetter: "Close",
       makeYourOwn: "Make your own card",
-      missingTitle: "This card isn't here",
-      missingBody: "The link may be wrong, or the card was deleted.",
     },
     th: {
-      langName: "ไทย",
       title: "ทำการ์ดส่งความสุข",
       subtitle: "เลือกลาย เขียนคำอวยพร แล้วส่งลิงก์การ์ดให้เพื่อนแต่ละคน",
       design: "ลายการ์ด",
@@ -93,6 +90,7 @@
       view: "ดูการ์ด",
       another: "ทำการ์ดใบใหม่",
       err_required: "กรุณากรอกช่องนี้",
+      err_card_too_big: "การ์ดใบนี้ใหญ่เกินไป ลองย่อข้อความหรือใช้รูปที่เล็กลง",
       err_photo_too_big: "รูปใหญ่เกินไป",
       err_photo_type: "ใช้รูป JPEG, PNG หรือ WebP นะ",
       err_network: "ติดต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง",
@@ -114,8 +112,6 @@
       readMessage: "อ่านข้อความ",
       closeLetter: "ปิด",
       makeYourOwn: "ทำการ์ดของคุณเอง",
-      missingTitle: "ไม่พบการ์ดใบนี้",
-      missingBody: "ลิงก์อาจไม่ถูกต้อง หรือการ์ดถูกลบไปแล้ว",
     },
   };
 

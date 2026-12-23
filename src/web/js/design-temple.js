@@ -151,9 +151,9 @@
     let d = `M0 ${f(y + amp)}`;
     const step = w / n;
     for (let i = 0; i < n; i++) {
-      const x0 = i * step, rr = step * (0.55 + r() * 0.35), hh = amp * (0.5 + r() * 0.9);
+      r(); // skips one random number; without this the clouds change shape
+      const x0 = i * step, hh = amp * (0.5 + r() * 0.9);
       d += ` Q ${f(x0 + step * 0.1)} ${f(y - hh)} ${f(x0 + step / 2)} ${f(y - hh * 0.9)} Q ${f(x0 + step * 0.9)} ${f(y - hh)} ${f(x0 + step)} ${f(y + amp * 0.2)}`;
-      void rr;
     }
     d += ` L${w} ${f(y + amp * 3)} L0 ${f(y + amp * 3)}Z`;
     return `<path d="${d}" fill="${color}"/>`;

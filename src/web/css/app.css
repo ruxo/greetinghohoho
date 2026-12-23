@@ -158,7 +158,7 @@ a { color: var(--gold); }
 .panel-form .sub { margin: 12px 0 22px; padding-bottom: 22px; border-bottom: 1px solid #e6b57545; color: #e0ccbc; font-size: 15px; }
 .field { margin: 0 0 16px; }
 .field > label, .field > .label { display: block; font-size: 14px; font-weight: 600; color: #f2ddbc; margin-bottom: 8px; }
-.field input[type="text"], .field input[type="password"], .field textarea { width: 100%; border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.05); border-radius: 10px; padding: 10px 12px; outline: none; }
+.field input[type="text"], .field textarea { width: 100%; border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.05); border-radius: 10px; padding: 10px 12px; outline: none; }
 .field textarea { min-height: 150px; resize: vertical; font-family: var(--hand); font-size: 17px; line-height: 1.6; }
 .field input:focus, .field textarea:focus { border-color: var(--gold); background: rgba(255,255,255,0.08); }
 .field .err { color: #ff9b8f; font-size: 13px; margin-top: 4px; min-height: 0; }
@@ -188,15 +188,6 @@ a { color: var(--gold); }
 .result { border: 1px solid rgba(233,196,106,0.45); background: rgba(233,196,106,0.08); border-radius: 12px; padding: 14px; margin: 18px 0; }
 .result .link { display: block; word-break: break-all; font-size: 14px; background: rgba(0,0,0,0.3); border-radius: 8px; padding: 8px 10px; margin: 8px 0 12px; color: #fff3cf; }
 .status { font-size: 14px; margin-top: 8px; color: #ffb4a8; }
-.editing { font-size: 13px; color: #e9d9ad; background: rgba(233,196,106,0.12); border-radius: 8px; padding: 6px 10px; margin-bottom: 14px; display: flex; justify-content: space-between; gap: 10px; align-items: center; }
-.editing button { background: none; border: 0; color: var(--gold); text-decoration: underline; cursor: pointer; padding: 0; font-size: 13px; }
-.my-cards { margin-top: 26px; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 16px; }
-.my-cards h2 { font-size: 15px; font-weight: 600; margin: 0 0 10px; color: #e6dcc4; }
-.my-cards ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.my-cards li { display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.04); border-radius: 10px; padding: 8px 10px; font-size: 14px; }
-.my-cards li .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.my-cards li a, .my-cards li button { font-size: 13px; background: none; border: 0; color: var(--gold); cursor: pointer; padding: 2px 4px; text-decoration: underline; }
-.my-cards .empty { color: #8f8875; font-size: 14px; }
 
 @media (max-width: 860px) {
   .maker { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; padding: 8px; gap: 8px; height: auto; }

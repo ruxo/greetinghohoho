@@ -149,7 +149,6 @@
       const base = el("div", "panel base", card);
       const floor = el("div", "face inside", base);
       floor.innerHTML = design.floor;
-      if (G.fx) G.fx.decorate(floor, design.floor, design.id, true);
 
       const layers = design.layers.map((L, i) => {
         const e = el("div", "layer", card);
@@ -158,29 +157,18 @@
         e.style.left = (L.x - L.w / 2) + "px";
         e.style.top = (L.d - L.h) + "px";
         e.innerHTML = L.svg;
-        if (G.fx) G.fx.decorate(e, L.svg, design.id, false);
-        // A soft shadow the piece casts back onto the floor once it stands.
-        let cast = null;
-        if (G.fx) {
-          cast = G.fx.castShadow(L.svg);
-          const sh = Math.min(L.h * 0.42, L.d);
-          cast.style.cssText += `;left:${L.x - L.w / 2}px;top:${L.d - sh}px;width:${L.w}px;height:${sh}px`;
-          card.insertBefore(cast, e);
-        }
         // Lie flat toward the front if there is room, otherwise toward the spine.
         const front = L.h <= H - L.d;
-        return { e, cast, front, delay: 0.1 + i * 0.05, z: i };
+        return { e, front, delay: 0.1 + i * 0.05, z: i };
       });
 
       const back = el("div", "panel back", card);
       const inside = el("div", "face inside", back);
       inside.innerHTML = design.backdrop;
-      if (G.fx) G.fx.decorate(inside, design.backdrop, design.id, true);
       el("div", "wall-ao", inside);
       const shade = el("div", "shade", back);
       const outside = el("div", "face outside", back);
       outside.innerHTML = design.cover;
-      if (G.fx) G.fx.decorate(outside, design.cover, design.id, true);
       const coverText = el("div", "cover-text", outside);
       coverText.lang = lang;
       coverText.style.color = design.coverInk;
@@ -250,11 +238,7 @@
       const e = ease(p);
       const normalTilt = flatTilt(e);
       const tilt = normalTilt - pitchOffset(pose.pitch, normalTilt);
-      // The light: foil and rainbow sheen slide as the card turns and opens, and drift slowly.
-      const t = performance.now() / 1000;
       const yaw = -pose.yaw * Math.PI / 180;
-      const sx = 50 + Math.sin(yaw) * 44 + (reduceMotion() ? 0 : Math.sin(t * 0.45) * 22) + e * 18;
-      host.style.setProperty("--sx", sx.toFixed(2));
       const overhead = Math.max(0, pose.pitch);
       const y = -20 + 150 * e * (1 - overhead) - 56 * overhead;
       world.style.transform = `translateY(calc(var(--s) * ${y.toFixed(1)}px)) scale(var(--s)) rotateX(${tilt.toFixed(2)}deg)`;
@@ -280,10 +264,6 @@
         L.e.style.transform = `translateZ(${(0.2 + L.z * 0.1).toFixed(1)}px) rotateX(${a.toFixed(2)}deg)`;
         L.e.style.visibility = p > 0.02 ? "visible" : "hidden";
         L.e.style.filter = `brightness(${(0.55 + 0.45 * lp).toFixed(3)})`;
-        if (L.cast) {
-          L.cast.style.opacity = (0.32 * lp * lp).toFixed(3);
-          L.cast.style.transform = `translateZ(0.05px) scaleY(${(0.15 + 0.85 * lp).toFixed(3)})`;
-        }
       }
       host.classList.toggle("is-open", p > 0.5);
     }

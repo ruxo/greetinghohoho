@@ -23,7 +23,7 @@ func main() {
 	log := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	cfg := Config{
 		BaseURL:       os.Getenv("BASE_URL"),
-		MaxPhotoBytes: envInt("MAX_PHOTO_BYTES", 3<<20),
+		MaxPhotoBytes: envInt("MAX_PHOTO_BYTES", defaultMaxPhotoBytes),
 		TrustProxy:    os.Getenv("TRUST_PROXY") == "1" || os.Getenv("TRUST_PROXY") == "true",
 		StatsKey:      os.Getenv("STATS_KEY"),
 	}
