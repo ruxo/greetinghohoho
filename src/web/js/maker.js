@@ -1,0 +1,249 @@
+/* The card maker: pick a design, write, save, get a link. */
+(function (G) {
+  "use strict";
+  const { t } = G.i18n;
+  const $ = (id) => document.getElementById(id);
+  const DEMO = !!window.GREETING_DEMO; // the static preview has no server
+  const zone = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (_) { return ""; } })();
+
+  let ui = G.i18n.uiLang();
+  const state = {
+    design: "forest",
+    lang: ui,
+    photoBlob: null,      // new photo chosen in this session (already resized)
+    photoURL: "",         // object URL for the new photo, or the saved photo's URL
+    maxPhoto: 3 << 20,
+  };
+
+  // ---------- preview ----------
+  const toggleBtn = $("toggle");
+  const scene = G.scene.create($("stage"), {
+    compact: true,
+    onToggle(open) { toggleBtn.dataset.i18n = open ? "closePreview" : "openPreview"; toggleBtn.textContent = t(ui, toggleBtn.dataset.i18n); },
+  });
+  toggleBtn.addEventListener("click", () => scene.toggle());
+
+  function draft() {
+    return {
+      design: state.design,
+      lang: state.lang,
+      to: $("to").value.trim(),
+      message: $("message").value.trim(),
+      from: $("from").value.trim(),
+      photoUrl: state.photoURL || "",
+      writtenAt: new Date().toISOString(),
+      timeZone: zone,
+    };
+  }
+  function previewCard() {
+    const d = draft();
+    if (!d.message) d.message = t(d.lang, "messageHint") + "…";
+    if (!d.from) d.from = t(d.lang, "fromHint");
+    return d;
+  }
+  let timer = 0;
+  function refreshPreview(openIt) {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      scene.setCard(previewCard());
+      if (openIt && !scene.isOpen()) scene.open();
+    }, 220);
+  }
+
+  // ---------- design picker ----------
+  const picks = $("designs");
+  G.designs.ids.forEach((id) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "design-pick";
+    b.setAttribute("role", "radio");
+    b.dataset.value = id;
+    const thumb = document.createElement("span");
+    thumb.className = "thumb";
+    thumb.innerHTML = G.designs.make(id).backdrop;
+    const name = document.createElement("span");
+    name.className = "name";
+    name.dataset.i18n = "d_" + id;
+    b.append(thumb, name);
+    b.addEventListener("click", () => { state.design = id; syncChoices(); refreshPreview(false); });
+    picks.appendChild(b);
+  });
+  $("card-lang").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+    state.lang = b.dataset.value; syncChoices(); refreshPreview(false);
+  }));
+  function syncChoices() {
+    picks.querySelectorAll(".design-pick").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.value === state.design)));
+    $("card-lang").querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.value === state.lang)));
+  }
+
+  // ---------- text fields ----------
+  function count() { $("count").textContent = [...$("message").value].length || ""; }
+  ["to", "from"].forEach((id) => $(id).addEventListener("input", () => { clearErr(id); refreshPreview(false); }));
+  $("message").addEventListener("input", () => { clearErr("message"); count(); refreshPreview(true); });
+
+  // ---------- photo ----------
+  $("photo").addEventListener("change", async (ev) => {
+    const f = ev.target.files && ev.target.files[0];
+    ev.target.value = "";
+    clearErr("photo");
+    if (!f) return;
+    try {
+      const blob = await shrink(f, 1200, 0.85);
+      if (blob.size > state.maxPhoto) { showErr("photo", t(ui, "err_photo_too_big")); return; }
+      setPhoto(blob, URL.createObjectURL(blob));
+      refreshPreview(true);
+    } catch (_) {
+      showErr("photo", t(ui, "err_photo_type"));
+    }
+  });
+  $("photo-remove").addEventListener("click", () => {
+    setPhoto(null, "");
+    refreshPreview(false);
+  });
+  function setPhoto(blob, url) {
+    if (state.photoBlob && state.photoURL) URL.revokeObjectURL(state.photoURL);
+    state.photoBlob = blob;
+    state.photoURL = url;
+    $("photo-thumb").src = url || "";
+    $("photo-thumb").classList.toggle("hidden", !url);
+    $("photo-remove").classList.toggle("hidden", !url);
+  }
+  /* Resize in the browser and save as JPEG. This also drops the photo's hidden
+   * details (like where it was taken) before it leaves the device. */
+  function shrink(file, max, quality) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.naturalWidth * k);
+        c.height = Math.round(img.naturalHeight * k);
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        c.toBlob((b) => (b ? resolve(b) : reject(new Error("encode"))), "image/jpeg", quality);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("decode")); };
+      img.src = url;
+    });
+  }
+
+  // ---------- errors ----------
+  function showErr(field, msg) { const e = $("err-" + field); if (e) e.textContent = msg; }
+  function clearErr(field) { const e = $("err-" + field); if (e) e.textContent = ""; }
+  function status(msg) { $("status").textContent = msg || ""; }
+  const errKey = { photo_too_big: "err_photo_too_big", photo_type: "err_photo_type" };
+
+  // ---------- saving ----------
+  $("form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    status("");
+    const d = draft();
+    let ok = true;
+    if (!d.message) { showErr("message", t(ui, "err_required")); ok = false; }
+    if (!d.from) { showErr("from", t(ui, "err_required")); ok = false; }
+    if (!ok) return;
+    if (DEMO) { status(t(ui, "demoSave")); showFriendView(d); return; }
+
+    const fd = new FormData();
+    for (const k of ["design", "lang", "to", "message", "from", "timeZone"]) fd.append(k, d[k]);
+    if (state.photoBlob) fd.append("photo", state.photoBlob, "photo.jpg");
+
+    const btn = $("save");
+    btn.disabled = true;
+    btn.textContent = t(ui, "saving");
+    try {
+      const res = await fetch("/api/cards", { method: "POST", body: fd });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (body.fields) for (const f in body.fields) showErr(f, t(ui, "err_required"));
+        status(t(ui, errKey[body.error] || "err_generic"));
+        return;
+      }
+      showResult(location.origin + "/c/" + body.card.id);
+    } catch (_) {
+      status(t(ui, "err_network"));
+    } finally {
+      btn.disabled = false;
+      btn.textContent = t(ui, "save");
+    }
+  });
+
+  function showResult(url) {
+    $("result").classList.remove("hidden");
+    $("link").textContent = url;
+    $("link").href = url;
+    $("view").href = url;
+    $("share").classList.toggle("hidden", !navigator.share);
+    $("result").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+  $("copy").addEventListener("click", async () => {
+    const url = $("link").textContent;
+    try { await navigator.clipboard.writeText(url); } catch (_) {
+      const r = document.createRange(); r.selectNodeContents($("link"));
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand("copy");
+    }
+    $("copy").textContent = t(ui, "copied");
+    setTimeout(() => { $("copy").textContent = t(ui, "copy"); }, 1800);
+  });
+  $("share").addEventListener("click", () => {
+    const url = $("link").textContent;
+    navigator.share({ title: t(state.lang, "coverTitle"), url }).catch(() => {});
+  });
+  $("another").addEventListener("click", () => reset());
+
+  function reset() {
+    setPhoto(null, "");
+    $("to").value = ""; $("message").value = ""; $("from").value = $("from").value; // keep the sender's name
+    $("result").classList.add("hidden");
+    $("save").textContent = t(ui, "save");
+    status(""); count();
+    scene.close();
+    refreshPreview(false);
+    $("form").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  /* Preview only: show the card the way a friend sees it, without a server. */
+  function showFriendView(card) {
+    const page = document.createElement("div");
+    page.className = "view-page demo-view";
+    page.innerHTML = '<div class="stage-host"></div><div class="hud top"><button type="button" class="btn">✕</button></div>' +
+      '<div class="hud bottom"><div class="hint"></div><div class="actions hidden"><button type="button" class="btn primary"></button></div></div>';
+    document.body.appendChild(page);
+    const hint = page.querySelector(".hint"), actions = page.querySelector(".actions"), read = actions.querySelector("button");
+    hint.textContent = t(ui, "tapToOpen");
+    read.textContent = t(ui, "readMessage");
+    const host = page.querySelector(".stage-host");
+    host.style.cssText = "position:absolute;inset:0";
+    const friend = G.scene.create(host, {
+      onToggle(open) { hint.textContent = t(ui, open ? "tapToClose" : "tapToOpen"); actions.classList.toggle("hidden", !open); },
+    });
+    friend.setCard(card);
+    read.addEventListener("click", () => G.letter.show(card, ui));
+    page.querySelector(".hud.top button").addEventListener("click", () => { friend.destroy(); page.remove(); });
+  }
+
+  // ---------- language ----------
+  document.querySelectorAll("[data-lang-btn]").forEach((b) => b.addEventListener("click", () => {
+    const wasDefault = state.lang === ui && !$("message").value;
+    ui = b.dataset.langBtn;
+    if (wasDefault) state.lang = ui;
+    G.i18n.setUILang(ui);
+  }));
+  document.addEventListener("greeting:lang", () => {
+    toggleBtn.textContent = t(ui, toggleBtn.dataset.i18n);
+    $("save").textContent = t(ui, "save");
+    syncChoices(); refreshPreview(false);
+  });
+
+  // ---------- start ----------
+  if (!DEMO) {
+    fetch("/api/config").then((r) => r.json()).then((cfg) => { if (cfg.maxPhotoBytes) state.maxPhoto = cfg.maxPhotoBytes; }).catch(() => {});
+  }
+  syncChoices();
+  G.i18n.applyUI(ui);
+  scene.setCard(previewCard());
+})(window.Greeting = window.Greeting || {});

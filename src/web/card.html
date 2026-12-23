@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="{{with .Card}}{{.Lang}}{{end}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{.Title}}</title>
+<meta name="description" content="{{.Desc}}">
+<meta name="robots" content="noindex">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{.Title}}">
+<meta property="og:description" content="{{.Desc}}">
+<meta property="og:url" content="{{.URL}}">
+<meta property="og:image" content="{{.Image}}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0c1424">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/mali-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/mali-thai-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<main class="view-page">
+  <div id="stage" aria-label="Christmas card"></div>
+  <div class="hud top">
+    <div class="lang-switch" role="group" aria-label="Language">
+      <button type="button" data-lang-btn="en">EN</button><button type="button" data-lang-btn="th">ไทย</button>
+    </div>
+  </div>
+  <div class="hud bottom">
+    <div class="hint fade" id="hint" data-i18n="tapToOpen"></div>
+    <div class="actions fade hidden" id="actions">
+      <button type="button" class="btn primary" id="read" data-i18n="readMessage"></button>
+      <a class="btn" href="/" data-i18n="makeYourOwn"></a>
+    </div>
+  </div>
+</main>
+<script type="application/json" id="card-data">{{.Card}}</script>
+<script src="/js/i18n.js"></script>
+<script src="/js/designs.js"></script>
+<script src="/js/design-temple.js"></script>
+<script src="/js/scene3d.js"></script>
+<script src="/js/snow.js"></script>
+<script src="/js/scene.js"></script>
+<script src="/js/letter.js"></script>
+<script src="/js/view.js"></script>
+</body>
+</html>

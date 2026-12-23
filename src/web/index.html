@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{.Title}}</title>
+<meta name="description" content="{{.Desc}}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{.Title}}">
+<meta property="og:description" content="{{.Desc}}">
+<meta property="og:url" content="{{.URL}}">
+<meta property="og:image" content="{{.Image}}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0c1424">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<main class="maker">
+  <section class="preview">
+    <div id="stage" aria-label="Card preview"></div>
+    <div class="hud bottom">
+      <button type="button" class="btn" id="toggle" data-i18n="openPreview"></button>
+    </div>
+  </section>
+
+  <section class="panel-form">
+    <header>
+      <h1 data-i18n="title"></h1>
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button type="button" data-lang-btn="en">EN</button><button type="button" data-lang-btn="th">ไทย</button>
+      </div>
+    </header>
+    <p class="sub" data-i18n="subtitle"></p>
+
+    <form id="form" novalidate>
+      <div class="field">
+        <span class="label" data-i18n="design"></span>
+        <div class="designs" id="designs" role="radiogroup"></div>
+      </div>
+      <div class="field">
+        <span class="label" data-i18n="cardLang"></span>
+        <div class="seg" role="radiogroup" id="card-lang">
+          <button type="button" role="radio" data-value="en">English</button><button type="button" role="radio" data-value="th">ไทย</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="to" data-i18n="to"></label>
+        <input type="text" id="to" name="to" autocomplete="off" data-i18n-ph="toHint">
+      </div>
+      <div class="field">
+        <label for="message"><span data-i18n="message"></span> <span class="count" id="count"></span></label>
+        <textarea id="message" name="message" data-i18n-ph="messageHint"></textarea>
+        <div class="err" id="err-message"></div>
+      </div>
+      <div class="field">
+        <label for="from" data-i18n="from"></label>
+        <input type="text" id="from" name="from" autocomplete="nickname" data-i18n-ph="fromHint">
+        <div class="err" id="err-from"></div>
+      </div>
+      <div class="field">
+        <span class="label" data-i18n="photo"></span>
+        <div class="photo-row">
+          <img id="photo-thumb" class="hidden" alt="">
+          <span class="btn file-btn"><span data-i18n="photoAdd"></span><input type="file" id="photo" accept="image/*"></span>
+          <button type="button" class="btn hidden" id="photo-remove" data-i18n="photoRemove"></button>
+        </div>
+        <div class="err" id="err-photo"></div>
+      </div>
+      <button type="submit" class="btn primary" id="save" data-i18n="save"></button>
+      <div class="status" id="status" role="status"></div>
+    </form>
+
+    <div class="result hidden" id="result">
+      <div data-i18n="linkReady"></div>
+      <a class="link" id="link" target="_blank" rel="noopener"></a>
+      <div class="actions" style="justify-content:flex-start">
+        <button type="button" class="btn primary" id="copy" data-i18n="copy"></button>
+        <button type="button" class="btn hidden" id="share" data-i18n="share"></button>
+        <a class="btn" id="view" target="_blank" rel="noopener" data-i18n="view"></a>
+        <button type="button" class="btn" id="another" data-i18n="another"></button>
+      </div>
+    </div>
+  </section>
+</main>
+<script src="/js/i18n.js"></script>
+<script src="/js/designs.js"></script>
+<script src="/js/design-temple.js"></script>
+<script src="/js/scene3d.js"></script>
+<script src="/js/snow.js"></script>
+<script src="/js/scene.js"></script>
+<script src="/js/letter.js"></script>
+<script src="/js/maker.js"></script>
+</body>
+</html>
