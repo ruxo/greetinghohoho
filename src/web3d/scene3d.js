@@ -22,6 +22,8 @@ const G = (window.Greeting = window.Greeting || {});
 const PX = 2;          // canvas pixels per card pixel
 const U = 0.01;        // world units per card pixel
 const T = 0.03;        // paper thickness
+const FLOOR_Y = T + 0.0006;
+const COVER_HINGE_Y = T + 0.075;
 const PAPER = "#fdf8ee";
 
 // Which colours in each design get which finish.
@@ -35,7 +37,6 @@ const FIN_PAPER = "rgb(110,235,0)", FIN_FOIL = "rgb(190,80,255)", FIN_HOLO = "rg
 
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-const backOut = (t) => { const c = 1.4; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
 const still = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const norm = (c) => (c || "").trim().toLowerCase();
 
@@ -275,8 +276,10 @@ function cutShapes(canvas, wPx, hPx) {
     const pts = simplify(loop.concat([loop[0]]), 0.8).slice(0, -1);
     if (pts.length < 3) continue;
     const shape = new THREE.Shape();
+    // The last grid cell may extend beyond the artwork's fold or side edge.
     pts.forEach(([gx, gy], i) => {
-      const x = ((gx - 1) * s - wPx / 2) * U, y = (hPx - (gy - 1) * s) * U;
+      const x = (Math.min((gx - 1) * s, wPx) - wPx / 2) * U;
+      const y = (hPx - Math.min((gy - 1) * s, hPx)) * U;
       if (i === 0) shape.moveTo(x, y); else shape.lineTo(x, y);
     });
     shapes.push(shape);
@@ -493,6 +496,7 @@ function webglOK() {
 function create(host, options) {
   const opt = Object.assign({ interactive: true, onToggle: null, onNote: null }, options);
   const W = G.designs.W, H = G.designs.H;
+  const cutoutDepth = G.scene.cutoutThickness * U;
   host.classList.add("stage", "stage3d");
   host.textContent = "";
 
@@ -616,13 +620,13 @@ function create(host, options) {
       const floorSet = await paintSet(design.floor, W, H, spec);
       const floor = new THREE.Mesh(new THREE.PlaneGeometry(W * U, H * U), paperMaterial(floorSet, renderer, time, { grainRepeat: 4 }));
       floor.rotation.x = -Math.PI / 2;
-      floor.position.set(0, T + 0.0006, (H * U) / 2);
+      floor.position.set(0, FLOOR_Y, (H * U) / 2);
       floor.receiveShadow = true;
       group.add(floor);
 
       // back panel on its hinge
       const backPivot = new THREE.Group();
-      backPivot.position.set(0, T + 0.075, 0);
+      backPivot.position.y = COVER_HINGE_Y;
       group.add(backPivot);
       const panel = new THREE.Mesh(new THREE.BoxGeometry(W * U, H * U, T), edge);
       panel.position.set(0, (H * U) / 2, -T / 2);
@@ -668,7 +672,7 @@ function create(host, options) {
           const set = await paintSet(L.svg, L.w, L.h, spec);
           const shapes = cutShapes(set.art, L.w, L.h);
           if (!shapes.length) continue;
-          const geo = new THREE.ExtrudeGeometry(shapes, { depth: T, bevelEnabled: false, curveSegments: 1 });
+          const geo = new THREE.ExtrudeGeometry(shapes, { depth: cutoutDepth, bevelEnabled: false, curveSegments: 1 });
           // The lids come as one group per shape: back lid first, then the front. Give the back
           // lid plain paper, like the white back of a real cut-out.
           const groups = geo.groups.slice();
@@ -688,12 +692,11 @@ function create(host, options) {
           mesh.castShadow = true; mesh.receiveShadow = true;
           mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: face.map, alphaTest: 0.5 });
           const pivot = new THREE.Group();
-          const front = L.h <= H - L.d;
-          pivot.position.set((L.x - W / 2) * U, T * 2 + i * 0.002, L.d * U);
-          mesh.position.z = -T / 2 + (front ? 0 : 0);
+          pivot.position.x = (L.x - W / 2) * U;
+          mesh.position.z = -cutoutDepth / 2;
           pivot.add(mesh);
           group.add(pivot);
-          layers.push({ pivot, mesh, front, delay: 0.08 + i * 0.045, twinkle: face.userData.twinkle, mat: face, phase: Math.random() * 6.28 });
+          layers.push({ pivot, index: i, twinkle: face.userData.twinkle, mat: face, phase: Math.random() * 6.28 });
         }
       })().catch((e) => console.error(e));
       return built;
@@ -780,13 +783,14 @@ function create(host, options) {
     placeCamera(e);
     turntable.rotation.y = THREE.MathUtils.degToRad(pose.yaw);
     if (!active) return;
-    active.backPivot.rotation.x = (Math.PI / 2) * (1 - e);
+    const fold = G.scene.foldCard(active.design.layers, p);
+    active.backPivot.rotation.x = THREE.MathUtils.degToRad(fold.coverAngle);
+    active.backPivot.position.y = COVER_HINGE_Y + fold.coverLift * U;
     for (const L of active.layers) {
-      const lp = clamp((p - L.delay) / 0.62, 0, 1);
-      const k = state.to === 1 ? backOut(lp) : ease(lp);
-      // lying flat (front: folded toward you, face down; back: toward the spine, face up) -> standing
-      L.pivot.rotation.x = (L.front ? 1 : -1) * (Math.PI / 2) * (1 - k);
-      L.pivot.visible = p > 0.015;
+      const { angle, depth, height } = fold.pieces[L.index];
+      L.pivot.rotation.x = THREE.MathUtils.degToRad(angle);
+      L.pivot.position.y = FLOOR_Y + height * U;
+      L.pivot.position.z = depth * U;
     }
     host.classList.toggle("is-open", p > 0.5);
   }

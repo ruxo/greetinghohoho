@@ -57,7 +57,7 @@ a { color: var(--gold); }
 .stage .face.outside { transform: rotateX(180deg); }
 .stage .shade { position: absolute; inset: 0; background: #000; pointer-events: none; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
 .stage .layer { position: absolute; transform-origin: 50% 100%; backface-visibility: visible; }
-.stage .layer svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 3px 2px rgba(0,0,0,0.25)); }
+.stage .layer svg { display: block; width: 100%; height: 100%; overflow: hidden; filter: drop-shadow(0 3px 2px rgba(0,0,0,0.25)); }
 .stage canvas.snow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 
 /* string of warm lights hanging across the top of the room */

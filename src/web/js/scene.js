@@ -15,6 +15,31 @@
   const pitchOffset = (pitch, rise) => pitch * (pitch < 0 ? lowerTilt : rise);
   const flatTilt = (e) => 52 + 12 * e;
 
+  const cutoutThickness = 0.5;
+  const cutoutSpacing = cutoutThickness + 0.15;
+
+  // Stack the thin cutouts with the rear pieces above the front pieces as the
+  // card closes. The lid rises with the stack, leaving room for its lights.
+  // Start the staggered sway later in the motion, when the pieces have separated.
+  function foldCard(pieces, p) {
+    const coverAngle = 90 * (1 - ease(p));
+    const stack = Math.sin(coverAngle * Math.PI / 180);
+    const last = pieces.length - 1;
+    const swaySpacing = 0.23 / Math.max(1, last);
+    return {
+      coverAngle,
+      coverLift: (last * cutoutSpacing + cutoutThickness + 0.35) * stack,
+      pieces: pieces.map((piece, i) => {
+        const sway = clamp((p - (0.5 + i * swaySpacing)) / 0.24, 0, 1);
+        return {
+          angle: coverAngle - 6 * Math.sin(Math.PI * sway) ** 2,
+          depth: Math.min(piece.d, H - 2 - piece.h * stack),
+          height: cutoutThickness / 2 + (last - i) * cutoutSpacing * stack,
+        };
+      }),
+    };
+  }
+
   function el(tag, cls, parent) {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -151,16 +176,14 @@
       const floor = el("div", "face inside", base);
       floor.innerHTML = design.floor;
 
-      const layers = design.layers.map((L, i) => {
+      const layers = design.layers.map((L) => {
         const e = el("div", "layer", card);
         e.style.width = L.w + "px";
         e.style.height = L.h + "px";
         e.style.left = (L.x - L.w / 2) + "px";
-        e.style.top = (L.d - L.h) + "px";
+        e.style.top = -L.h + "px";
         e.innerHTML = L.svg;
-        // Lie flat toward the front if there is room, otherwise toward the spine.
-        const front = L.h <= H - L.d;
-        return { e, front, delay: 0.1 + i * 0.05, z: i };
+        return e;
       });
 
       const back = el("div", "panel back", card);
@@ -216,7 +239,7 @@
       const when = formatWritten(cardData);
       if (when) setText(el("p", "date", content), when, lang);
 
-      parts = { base, back, shade, inside, outside, layers, box, content };
+      parts = { base, back, shade, inside, outside, layers, pieces: design.layers, box, content };
       refit();
       apply();
     }
@@ -245,8 +268,10 @@
       world.style.transform = `translateY(calc(var(--s) * ${y.toFixed(1)}px)) scale(var(--s)) rotateX(${tilt.toFixed(2)}deg)`;
       card.style.transform = `rotateZ(${(-pose.yaw).toFixed(2)}deg)`;
       if (!parts) return;
-      const a = -180 + 90 * e;
-      parts.back.style.transform = `translateZ(1.5px) rotateX(${a.toFixed(2)}deg)`;
+      const fold = foldCard(parts.pieces, p);
+      const a = -90 - fold.coverAngle;
+      const coverHeight = 1.5 + fold.coverLift;
+      parts.back.style.transform = `translateZ(${coverHeight.toFixed(3)}px) rotateX(${a.toFixed(2)}deg)`;
       // Blended faces can ignore backface-visibility. Test the turned normal
       // against the eye at the viewport's CSS perspective origin instead.
       const ax = a * Math.PI / 180, tx = tilt * Math.PI / 180;
@@ -254,18 +279,16 @@
       const ny = -turned * Math.cos(tx) - cos * Math.sin(tx);
       const nz = cos * Math.cos(tx) - turned * Math.sin(tx);
       const eyeY = -0.22 * viewportHeight - y * scale;
-      const insideShows = ny * eyeY + nz * 1400 > scale * (H / 2 * sin + 1.5 * cos);
+      const insideShows = ny * eyeY + nz * 1400 > scale * (H / 2 * sin + coverHeight * cos);
       parts.inside.style.visibility = insideShows ? "visible" : "hidden";
       parts.outside.style.visibility = insideShows ? "hidden" : "visible";
       parts.shade.style.visibility = insideShows ? "visible" : "hidden";
       parts.shade.style.opacity = (0.55 * (1 - e)).toFixed(3);
-      for (const L of parts.layers) {
-        const lp = ease(clamp((p - L.delay) / 0.62, 0, 1));
-        const a = L.front ? -180 + 90 * lp : -90 * lp;
-        L.e.style.transform = `translateZ(${(0.2 + L.z * 0.1).toFixed(1)}px) rotateX(${a.toFixed(2)}deg)`;
-        L.e.style.visibility = p > 0.02 ? "visible" : "hidden";
-        L.e.style.filter = `brightness(${(0.55 + 0.45 * lp).toFixed(3)})`;
-      }
+      parts.layers.forEach((layer, i) => {
+        const { angle, depth, height } = fold.pieces[i];
+        layer.style.transform = `translate3d(0, ${depth.toFixed(2)}px, ${height.toFixed(3)}px) rotateX(${(-90 - angle).toFixed(2)}deg)`;
+        layer.style.filter = `brightness(${(0.55 + 0.45 * e).toFixed(3)})`;
+      });
       host.classList.toggle("is-open", p > 0.5);
     }
 
@@ -322,5 +345,5 @@
     return createFlat(host, options);
   }
 
-  G.scene = { create, createFlat, bindCardControls, pitchOffset, setText, formatWritten };
+  G.scene = { create, createFlat, bindCardControls, pitchOffset, foldCard, cutoutThickness, setText, formatWritten };
 })(window.Greeting = window.Greeting || {});
