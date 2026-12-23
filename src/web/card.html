@@ -24,22 +24,21 @@
 </head>
 <body>
 <main class="view-page">
-  <div id="stage" aria-label="Greeting card" aria-describedby="orbit-hint"></div>
+  <div id="stage" aria-label="Greeting card"></div>
   <div class="hud top">
     <div class="lang-switch" role="group" aria-label="Language">
       <button type="button" data-lang-btn="en">EN</button><button type="button" data-lang-btn="th">ไทย</button>
     </div>
   </div>
   <div class="hud bottom">
-    <div class="hint fade" id="hint" data-i18n="tapToOpen"></div>
-    <div class="actions fade hidden" id="actions">
-      <button type="button" class="btn primary" id="read" data-i18n="readMessage"></button>
-      <a class="btn" href="/" data-i18n="makeYourOwn"></a>
-    </div>
     <div class="stage-actions">
-      <p id="orbit-hint" class="orbit-hint" data-i18n="orbitHint"></p>
+      <div class="actions fade hidden" id="actions">
+        <button type="button" class="btn primary" id="read" data-i18n="readMessage"></button>
+        <a class="btn" href="/" data-i18n="makeYourOwn"></a>
+      </div>
       <button type="button" class="btn subtle" id="reset-view" data-i18n="resetView"></button>
     </div>
+    <p class="powered-by">Powered by <a href="https://pace6.tech" target="_blank" rel="noopener">Pace6</a></p>
   </div>
 </main>
 <script type="application/json" id="card-data">{{.Card}}</script>
@@ -51,6 +50,6 @@
 <script src="/js/snow.js"></script>
 <script src="/js/scene.js?v=4"></script>
 <script src="/js/letter.js"></script>
-<script src="/js/view.js?v=2"></script>
+<script src="/js/view.js?v=3"></script>
 </body>
 </html>

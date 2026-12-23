@@ -65,7 +65,8 @@
     return best;
   }
 
-  function bindCardControls(host, surface, pose, riseForPose, toggle, interactive) {
+  /* tap(ev) runs on a click or touch that isn't a drag; Enter and Space call it without an event. */
+  function bindCardControls(host, surface, pose, riseForPose, tap, interactive) {
     if (!interactive) return () => {};
     const events = new AbortController();
     const on = { signal: events.signal };
@@ -93,10 +94,10 @@
     }, on);
     function end(ev) {
       if (drag?.id !== ev.pointerId) return;
-      const tap = ev.type === "pointerup" && !drag.moved;
+      const tapped = ev.type === "pointerup" && !drag.moved;
       drag = null;
       host.classList.remove("is-grabbing");
-      if (tap) toggle();
+      if (tapped) tap(ev);
     }
     for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) surface.addEventListener(type, end, on);
     host.tabIndex = 0;
@@ -104,7 +105,7 @@
     host.setAttribute("aria-keyshortcuts", "ArrowLeft ArrowRight ArrowUp ArrowDown Home");
     host.addEventListener("keydown", (ev) => {
       switch (ev.key) {
-        case "Enter": case " ": toggle(); break;
+        case "Enter": case " ": tap(); break;
         case "ArrowLeft": turn(-15, 0); break;
         case "ArrowRight": turn(15, 0); break;
         case "ArrowUp": turn(0, 6); break;
@@ -118,7 +119,7 @@
   }
 
   function createFlat(host, options) {
-    const opt = Object.assign({ interactive: true, onToggle: null, compact: false }, options);
+    const opt = Object.assign({ interactive: true, onToggle: null, onNote: null, compact: false }, options);
     host.classList.remove("stage3d");
     host.classList.add("stage");
     if (opt.compact) host.classList.add("compact");
@@ -287,7 +288,13 @@
       if (opt.onToggle) opt.onToggle(to === 1);
     }
 
-    const unbind = bindCardControls(host, host, pose, () => flatTilt(ease(state.p)), () => go(state.to === 1 ? 0 : 1), opt.interactive);
+    // Each standing piece covers a full box, see-through parts included, so look behind it for the note.
+    const noteAt = (ev) => document.elementsFromPoint(ev.clientX, ev.clientY).some((e) => host.contains(e) && e.closest(".note"));
+    function tap(ev) {
+      if (ev && opt.onNote && state.to === 1 && noteAt(ev)) opt.onNote();
+      else go(state.to === 1 ? 0 : 1);
+    }
+    const unbind = bindCardControls(host, host, pose, () => flatTilt(ease(state.p)), tap, opt.interactive);
 
     const ro = new ResizeObserver(() => layout());
     ro.observe(host);

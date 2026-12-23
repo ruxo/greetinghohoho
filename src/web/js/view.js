@@ -6,16 +6,13 @@
     try { const s = localStorage.getItem("greeting.ui"); if (s === "en" || s === "th") return s; } catch (_) { /* ignore */ }
     return card.lang === "th" ? "th" : "en";
   })();
-  const hint = document.getElementById("hint");
   const actions = document.getElementById("actions");
 
   const scene = G.scene.create(document.getElementById("stage"), {
-    onToggle(open) {
-      hint.dataset.i18n = open ? "tapToClose" : "tapToOpen";
-      hint.textContent = G.i18n.t(lang, hint.dataset.i18n);
-      actions.classList.toggle("hidden", !open);
-    },
+    onToggle(open) { actions.classList.toggle("hidden", !open); },
+    onNote: readMessage,
   });
+  function readMessage() { G.letter.show(card, lang); }
   scene.setCard(card);
   document.getElementById("reset-view").addEventListener("click", () => scene.resetView());
   G.i18n.applyUI(lang);
@@ -24,5 +21,5 @@
     lang = b.dataset.langBtn;
     G.i18n.setUILang(lang);
   }));
-  document.getElementById("read").addEventListener("click", () => G.letter.show(card, lang));
+  document.getElementById("read").addEventListener("click", readMessage);
 })(window.Greeting = window.Greeting || {});

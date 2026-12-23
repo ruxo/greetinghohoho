@@ -216,18 +216,19 @@
     const page = document.createElement("div");
     page.className = "view-page demo-view";
     page.innerHTML = '<div class="stage-host"></div><div class="hud top"><button type="button" class="btn">✕</button></div>' +
-      '<div class="hud bottom"><div class="hint"></div><div class="actions hidden"><button type="button" class="btn primary"></button></div></div>';
+      '<div class="hud bottom"><div class="actions hidden"><button type="button" class="btn primary"></button></div></div>';
     document.body.appendChild(page);
-    const hint = page.querySelector(".hint"), actions = page.querySelector(".actions"), read = actions.querySelector("button");
-    hint.textContent = t(ui, "tapToOpen");
+    const actions = page.querySelector(".actions"), read = actions.querySelector("button");
     read.textContent = t(ui, "readMessage");
     const host = page.querySelector(".stage-host");
     host.style.cssText = "position:absolute;inset:0";
+    const readMessage = () => G.letter.show(card, ui);
     const friend = G.scene.create(host, {
-      onToggle(open) { hint.textContent = t(ui, open ? "tapToClose" : "tapToOpen"); actions.classList.toggle("hidden", !open); },
+      onToggle(open) { actions.classList.toggle("hidden", !open); },
+      onNote: readMessage,
     });
     friend.setCard(card);
-    read.addEventListener("click", () => G.letter.show(card, ui));
+    read.addEventListener("click", readMessage);
     page.querySelector(".hud.top button").addEventListener("click", () => { friend.destroy(); page.remove(); });
   }
 

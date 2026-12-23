@@ -491,7 +491,7 @@ function webglOK() {
 }
 
 function create(host, options) {
-  const opt = Object.assign({ interactive: true, onToggle: null }, options);
+  const opt = Object.assign({ interactive: true, onToggle: null, onNote: null }, options);
   const W = G.designs.W, H = G.designs.H;
   host.classList.add("stage", "stage3d");
   host.textContent = "";
@@ -659,7 +659,7 @@ function create(host, options) {
 
       // The card shows as soon as its panels are ready; the standing pieces join as each is cut.
       const layers = [];
-      const built = { id, design, group, backPivot, coverSet, coverMat, noteMat, signFace, signBulbs, layers };
+      const built = { id, design, group, backPivot, coverSet, coverMat, note, noteMat, signFace, signBulbs, layers };
       signFace.visible = false;
       built.layersDone = (async () => {
         // standing pieces
@@ -833,7 +833,18 @@ function create(host, options) {
   }
 
   const visibleRise = () => 90 - baseElevation(ease(state.p));
-  const unbind = G.scene.bindCardControls(host, renderer.domElement, pose, visibleRise, () => go(state.to === 1 ? 0 : 1), opt.interactive);
+  const raycaster = new THREE.Raycaster();
+  function noteAt(ev) {
+    if (!active) return false;
+    const r = renderer.domElement.getBoundingClientRect();
+    raycaster.setFromCamera(new THREE.Vector2((ev.clientX - r.left) / r.width * 2 - 1, 1 - (ev.clientY - r.top) / r.height * 2), camera);
+    return raycaster.intersectObject(active.group)[0]?.object === active.note;
+  }
+  function tap(ev) {
+    if (ev && opt.onNote && state.to === 1 && noteAt(ev)) opt.onNote();
+    else go(state.to === 1 ? 0 : 1);
+  }
+  const unbind = G.scene.bindCardControls(host, renderer.domElement, pose, visibleRise, tap, opt.interactive);
 
   function resize() {
     const r = host.getBoundingClientRect();
