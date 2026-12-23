@@ -5,7 +5,7 @@ import pathlib, re, shutil
 root = pathlib.Path(__file__).resolve().parent.parent
 web, out = root / "src" / "web", root / ".preview"
 shutil.rmtree(out, ignore_errors=True)
-for d in ("css", "js", "fonts"):
+for d in ("art", "css", "js", "fonts"):
     shutil.copytree(web / d, out / d)
 html = (web / "index.html").read_text(encoding="utf-8")
 html = html.replace("{{.Title}}", "Holiday card maker · ทำการ์ดส่งความสุข")

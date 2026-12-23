@@ -73,7 +73,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/cards/{id}", s.handleGet)
 	mux.HandleFunc("GET /stats", s.handleStats)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok")) })
-	for _, p := range []string{"/css/", "/js/", "/fonts/", "/og/", "/favicon.svg"} {
+	for _, p := range []string{"/css/", "/js/", "/fonts/", "/art/", "/og/", "/favicon.svg"} {
 		mux.Handle("GET "+p, s.cacheStatic(s.static))
 	}
 	return securityHeaders(mux)

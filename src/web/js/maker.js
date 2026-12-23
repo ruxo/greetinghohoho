@@ -64,7 +64,8 @@
     b.dataset.value = id;
     const thumb = document.createElement("span");
     thumb.className = "thumb";
-    thumb.innerHTML = G.designs.make(id).backdrop;
+    const design = G.designs.make(id);
+    thumb.innerHTML = design.thumbnail || design.backdrop;
     const name = document.createElement("span");
     name.className = "name";
     name.dataset.i18n = "d_" + id;

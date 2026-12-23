@@ -32,6 +32,7 @@ const FINISH = {
   gingerbread: { foil: ["#ffd166", "#f6d38a", "#f2c14e"], holo: ["#e05a6b", "#5fbf9f", "#8fb3f0"], glow: ["#f3c26b", "#ffd98a", "#ffd166"] },
   tuktuk: { foil: ["#ffd166", "#f2c14e"], holo: ["#ff5c8a", "#7ee0d2", "#ff8c42", "#ff7eb6"], glow: ["#f6d26b", "#fff4c2", "#fff8e0"] },
   temple: { foil: ["#f0b23c", "#ffd36e", "#c98a1e", "#c9a24a", "#e0b14a", "#fff0b8"], holo: ["#eef2f8", "#c9d8ee", "#3f6fb5", "#2e4e86", "#2f7d5b"], glow: ["#ffe8a6", "#fff2c4"] },
+  riverfront: { foil: ["#efbc6d", "#b98564"], holo: ["#80a7ca", "#497f98"], glow: ["#fff1b8", "#c79563"] },
 };
 const FIN_PAPER = "rgb(110,235,0)", FIN_FOIL = "rgb(190,80,255)", FIN_HOLO = "rgb(150,40,140)";
 
@@ -47,7 +48,7 @@ const parser = new DOMParser(), ser = new XMLSerializer();
  * Shapes are never dropped, so whatever is in front still covers what is behind. */
 function recolor(svgText, map, rest, keepOpacity) {
   const root = parser.parseFromString(svgText, "image/svg+xml").documentElement;
-  root.querySelectorAll("defs").forEach((d) => d.remove());
+  root.querySelectorAll("defs, image").forEach((d) => d.remove());
   let hits = 0;
   root.querySelectorAll("*").forEach((el) => {
     for (const attr of ["fill", "stroke"]) {
@@ -80,6 +81,38 @@ function paint(svgText, w, h, scale = PX) {
   });
 }
 
+const embeddedImages = new Map();
+
+async function inlineArtImages(svgText) {
+  if (!svgText.includes("<image")) return svgText;
+  const root = parser.parseFromString(svgText, "image/svg+xml").documentElement;
+  await Promise.all(Array.from(root.querySelectorAll("image"), async (image) => {
+    const url = image.getAttribute("href");
+    if (!url || url.startsWith("data:")) return;
+    // SVGs drawn to a canvas cannot load subresources. Inline the same asset
+    // that the live SVG uses in the design picker and CSS renderer.
+    if (!embeddedImages.has(url)) {
+      const data = fetch(url).then((res) => {
+        if (!res.ok) throw new Error("art image unavailable: " + res.status);
+        return res.blob();
+      }).then((blob) => new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+      }));
+      embeddedImages.set(url, data);
+    }
+    try {
+      image.setAttribute("href", await embeddedImages.get(url));
+    } catch (_) {
+      embeddedImages.delete(url);
+      image.remove(); // The SVG keeps its base color while the texture is unavailable.
+    }
+  }));
+  return ser.serializeToString(root);
+}
+
 /* The four canvases for one piece of art. */
 async function paintSet(svgText, w, h, spec, scale) {
   const foil = new Set(spec.foil.map(norm)), holo = new Set(spec.holo.map(norm)), glow = new Set(spec.glow.map(norm));
@@ -87,7 +120,7 @@ async function paintSet(svgText, w, h, spec, scale) {
   const iri = recolor(svgText, (c) => (holo.has(c) ? "#fff" : null), "#000");
   const emi = recolor(svgText, (c) => (glow.has(c) ? c : null), "#000", true);
   const [art, finC, iriC, emiC] = await Promise.all([
-    paint(svgText, w, h, scale), paint(fin, w, h, scale),
+    inlineArtImages(svgText).then((art) => paint(art, w, h, scale)), paint(fin, w, h, scale),
     iri.hits ? paint(iri.svg, w, h, scale) : null,
     emi.hits ? paint(emi.svg, w, h, scale) : null,
   ]);
@@ -642,8 +675,9 @@ function create(host, options) {
       const signFace = new THREE.Mesh(signGeometry, signMat);
       signFace.position.set(0, (H - sign.top - sign.height / 2) * U, 0.031);
       backPivot.add(signFace);
-      const signBulbs = new THREE.InstancedMesh(lampGeometry, lampMaterial, sign.bulbs.length);
-      sign.bulbs.forEach(([x, y], i) => {
+      const bulbPositions = sign.bulbsFor(id);
+      const signBulbs = new THREE.InstancedMesh(lampGeometry, lampMaterial, bulbPositions.length);
+      bulbPositions.forEach(([x, y], i) => {
         signBulbs.setMatrixAt(i, mtx.makeTranslation((x - sign.width / 2) * U, (sign.height / 2 - y) * U, 0.014));
         signBulbs.setColorAt(i, glowColor.copy(lampColor).multiplyScalar(2.2));
       });

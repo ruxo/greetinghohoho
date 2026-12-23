@@ -6,7 +6,7 @@ A public site where anyone makes a pop-up Christmas card and shares it by link.
 
 - **Card**: `id` (GUID), `design`, `lang`, `greeting`, `to` (optional), `message`, `from`, `photo` (optional, content type), `timeZone`, `writtenAt`.
 - **Draft**: what the writer sends: `design`, `lang`, `greeting`, `to`, `message`, `from`, `timeZone`.
-- **Design**: `forest` | `gingerbread` | `tuktuk` | `temple`.
+- **Design**: `forest` | `gingerbread` | `tuktuk` | `temple` | `riverfront`.
 - **Lang**: `en` | `th`. Decides the card's printed words (cover, "Dear", "From", date format).
 - **Greeting**: `christmas` | `new-year`. Decides the words on the cover and the lit sign.
 - **PublicCard**: a card as a friend sees it.

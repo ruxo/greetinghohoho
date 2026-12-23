@@ -216,7 +216,7 @@
       if (lang === "th" && document.fonts) {
         document.fonts.load('600 30px Mali', greeting.main).then(() => sign.paint(artwork, design.id, cardData));
       }
-      sign.bulbs.forEach(([x, y], i) => {
+      sign.bulbsFor(design.id).forEach(([x, y], i) => {
         const bulb = el("i", "", marquee);
         Object.assign(bulb.style, { left: x + "px", top: y + "px", animationDelay: -(i % 8) * 0.18 + "s" });
       });
