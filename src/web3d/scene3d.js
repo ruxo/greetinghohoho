@@ -26,15 +26,18 @@ const FLOOR_Y = T + 0.0006;
 const COVER_HINGE_Y = T + 0.075;
 const PAPER = "#fdf8ee";
 
-// Which colours in each design get which finish.
+// Which colours in each design get which finish. Foil is glittery; polished is smooth gold
+// with a few star-shaped sparkles that flare and fade on it.
 const FINISH = {
   forest: { foil: ["#f2c94c", "#e9b94a", "#e9c46a"], holo: ["#c8323a"], glow: ["#ffd36b", "#fbe7a1", "#fff8e0"] },
   gingerbread: { foil: ["#ffd166", "#f6d38a", "#f2c14e"], holo: ["#e05a6b", "#5fbf9f", "#8fb3f0"], glow: ["#f3c26b", "#ffd98a", "#ffd166"] },
   tuktuk: { foil: ["#ffd166", "#f2c14e"], holo: ["#ff5c8a", "#7ee0d2", "#ff8c42", "#ff7eb6"], glow: ["#f6d26b", "#fff4c2", "#fff8e0"] },
   temple: { foil: ["#f0b23c", "#ffd36e", "#c98a1e", "#c9a24a", "#e0b14a", "#fff0b8"], holo: ["#eef2f8", "#c9d8ee", "#3f6fb5", "#2e4e86", "#2f7d5b"], glow: ["#ffe8a6", "#fff2c4"] },
   riverfront: { foil: ["#efbc6d", "#b98564"], holo: ["#80a7ca", "#497f98"], glow: ["#fff1b8", "#c79563"] },
+  lanna: { foil: ["#e3a93c"], polished: ["#e6b04a"], holo: [], glow: ["#ffb95a"] },
 };
-const FIN_PAPER = "rgb(110,235,0)", FIN_FOIL = "rgb(190,80,255)", FIN_HOLO = "rgb(150,40,140)";
+// Polished stays under half metal, which also keeps it out of the glitter in paperMaterial.
+const FIN_PAPER = "rgb(110,235,0)", FIN_FOIL = "rgb(190,80,255)", FIN_POLISHED = "rgb(110,95,105)", FIN_HOLO = "rgb(150,40,140)";
 
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -113,18 +116,20 @@ async function inlineArtImages(svgText) {
   return ser.serializeToString(root);
 }
 
-/* The four canvases for one piece of art. */
+/* The canvases for one piece of art. `gold` is white where the finish is polished gold. */
 async function paintSet(svgText, w, h, spec, scale) {
-  const foil = new Set(spec.foil.map(norm)), holo = new Set(spec.holo.map(norm)), glow = new Set(spec.glow.map(norm));
-  const fin = recolor(svgText, (c) => (foil.has(c) ? FIN_FOIL : holo.has(c) ? FIN_HOLO : null), FIN_PAPER).svg;
+  const [foil, polished, holo, glow] = [spec.foil, spec.polished || [], spec.holo, spec.glow].map((list) => new Set(list.map(norm)));
+  const fin = recolor(svgText, (c) => (foil.has(c) ? FIN_FOIL : polished.has(c) ? FIN_POLISHED : holo.has(c) ? FIN_HOLO : null), FIN_PAPER).svg;
   const iri = recolor(svgText, (c) => (holo.has(c) ? "#fff" : null), "#000");
   const emi = recolor(svgText, (c) => (glow.has(c) ? c : null), "#000", true);
-  const [art, finC, iriC, emiC] = await Promise.all([
+  const gold = recolor(svgText, (c) => (polished.has(c) ? "#fff" : null), "#000");
+  const [art, finC, iriC, emiC, goldC] = await Promise.all([
     inlineArtImages(svgText).then((art) => paint(art, w, h, scale)), paint(fin, w, h, scale),
     iri.hits ? paint(iri.svg, w, h, scale) : null,
     emi.hits ? paint(emi.svg, w, h, scale) : null,
+    gold.hits ? paint(gold.svg, w, h, scale) : null,
   ]);
-  return { art, fin: finC, iri: iriC, emi: emiC };
+  return { art, fin: finC, iri: iriC, emi: emiC, gold: goldC };
 }
 
 function tex(canvas, srgb, renderer) {
@@ -365,6 +370,87 @@ function paperMaterial(set, renderer, time, opts = {}) {
   };
   m.userData.twinkle = !!set.emi;
   return m;
+}
+
+/* The soft shadow of a sign: its outline in black, blurred, with room around it for the blur. */
+const SIGN_BLUR = 14; // card pixels
+function signShadowCanvas(art, signWidth) {
+  const k = art.width / signWidth, c = document.createElement("canvas"), pad = SIGN_BLUR * k;
+  c.width = art.width + 2 * pad; c.height = art.height + 2 * pad;
+  const x = c.getContext("2d");
+  x.shadowColor = "#0a0d24"; x.shadowBlur = pad;
+  x.shadowOffsetX = c.width; // the sign itself is drawn out of sight: only its shadow lands here
+  x.drawImage(art, pad - c.width, pad);
+  return c;
+}
+
+// ---------- golden sparkles ----------
+/* Places for sparkles on a piece's polished gold, in card pixels: spread out, and on the
+ * brighter parts of the painting, where a real glint would sit. */
+function sparkleSpots(set, wPx, hPx) {
+  const { width: w, height: h } = set.gold;
+  const gold = set.gold.getContext("2d").getImageData(0, 0, w, h).data;
+  const art = set.art.getContext("2d").getImageData(0, 0, w, h).data;
+  const candidates = [];
+  for (let i = 0; i < 1500; i++) {
+    const x = (Math.random() * w) | 0, y = (Math.random() * h) | 0, at = (y * w + x) * 4;
+    const golden = art[at] > art[at + 1] * 1.1 && art[at] > art[at + 2] * 1.6; // not the stone or grass in the same cut-out
+    if (golden && gold[at] > 200 && gold[at + 3] > 200) candidates.push({ x: x * wPx / w, y: y * hPx / h, light: art[at] + art[at + 1] + art[at + 2] });
+  }
+  const middle = candidates.map((c) => c.light).sort((a, b) => a - b)[candidates.length >> 1];
+  const spots = [];
+  for (const c of candidates) {
+    if (c.light >= middle && spots.every((s) => Math.hypot(s.x - c.x, s.y - c.y) > 12)) spots.push(c);
+  }
+  return spots;
+}
+
+/* Four-pointed golden stars standing just in front of a piece. Each one flares for a moment,
+ * then stays dark for a few seconds, so only a handful shine at once. */
+function sparkles(spots, wPx, hPx, uniforms) {
+  const position = [], seed = [];
+  for (const s of spots) {
+    position.push((s.x - wPx / 2) * U, (hPx - s.y) * U, 0);
+    seed.push(Math.random(), Math.random(), Math.random());
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+  geo.setAttribute("seed", new THREE.Float32BufferAttribute(seed, 3));
+  const mat = new THREE.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `
+uniform float uTime, uHeight, uOpen;
+attribute vec3 seed;
+varying float vLight, vTurn;
+void main() {
+  float cycle = fract(uTime / (3.2 + seed.y * 3.6) + seed.x);
+  float flare = cycle < 0.24 ? pow(sin(cycle / 0.24 * 3.14159), 2.0) : 0.0;
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  float facing = dot(normalize(normalMatrix * vec3(0.0, 0.0, 1.0)), normalize(-mv.xyz));
+  vLight = flare * uOpen * smoothstep(0.05, 0.35, facing);
+  vTurn = (seed.z - 0.5) * 0.5 + (cycle - 0.12) * 1.6;
+  mv.xyz *= 1.0 - 0.15 / length(mv.xyz); // towards the eye, so the paper does not cut the rays
+  gl_Position = projectionMatrix * mv;
+  gl_PointSize = vLight > 0.0 ? (0.26 + seed.z * 0.26) * (0.45 + 0.55 * flare) * projectionMatrix[1][1] * uHeight * 0.5 / -mv.z : 0.0;
+}`,
+    fragmentShader: `
+varying float vLight, vTurn;
+void main() {
+  if (vLight <= 0.0) discard;
+  vec2 p = gl_PointCoord * 2.0 - 1.0;
+  p = mat2(cos(vTurn), -sin(vTurn), sin(vTurn), cos(vTurn)) * p;
+  float r = length(p);
+  vec2 a = abs(p);
+  float fade = pow(max(0.0, 1.0 - r), 1.6);
+  float rays = (exp(-a.x * 34.0) + exp(-a.y * 34.0)) * fade;
+  float core = exp(-r * r * 60.0), halo = exp(-r * r * 9.0) * fade * 0.28;
+  vec3 color = vec3(1.0, 0.56, 0.1) * (rays * 1.9 + halo) + vec3(1.0, 0.78, 0.34) * core * 2.0;
+  gl_FragColor = vec4(color * vLight, 1.0);
+}`,
+  });
+  const points = new THREE.Points(geo, mat);
+  points.raycast = () => {}; // a click goes through to the card behind
+  return points;
 }
 
 const edgeMaterial = () => new THREE.MeshStandardMaterial({ color: PAPER, roughness: 0.92, metalness: 0 });
@@ -621,6 +707,7 @@ function create(host, options) {
   composer.addPass(new OutputPass());
 
   const time = { value: 0 };
+  const sparkle = { uTime: time, uHeight: { value: 1 }, uOpen: { value: 0 } };
   const state = { p: 0, from: 0, to: 0, t0: 0, dur: 1800, raf: 0, token: 0, card: null, alive: true };
   const pose = { yaw: 0, pitch: 0 };
   const turntable = new THREE.Group();
@@ -628,6 +715,7 @@ function create(host, options) {
   scene.add(turntable);
   const sign = G.marquee;
   const signGeometry = new THREE.PlaneGeometry(sign.width * U, sign.height * U);
+  const signShadowGeometry = new THREE.PlaneGeometry((sign.width + 2 * SIGN_BLUR) * U, (sign.height + 2 * SIGN_BLUR) * U);
   const lampGeometry = new THREE.SphereGeometry(0.029, 12, 8);
   const lampMaterial = new THREE.MeshBasicMaterial();
   const lampColor = new THREE.Color("#ffdc9d");
@@ -674,6 +762,14 @@ function create(host, options) {
       const signMat = new THREE.MeshBasicMaterial({ alphaTest: 0.5 });
       const signFace = new THREE.Mesh(signGeometry, signMat);
       signFace.position.set(0, (H - sign.top - sign.height / 2) * U, 0.031);
+      // a lifted sign leaves a soft shadow on the wall and the note behind it
+      let signShadow = null;
+      if (sign.liftFor(id, 1)) {
+        signShadow = new THREE.Mesh(signShadowGeometry, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
+        signShadow.visible = false;
+        signShadow.raycast = () => {}; // a click goes through to the note
+        backPivot.add(signShadow);
+      }
       backPivot.add(signFace);
       const bulbPositions = sign.bulbsFor(id);
       const signBulbs = new THREE.InstancedMesh(lampGeometry, lampMaterial, bulbPositions.length);
@@ -697,7 +793,7 @@ function create(host, options) {
 
       // The card shows as soon as its panels are ready; the standing pieces join as each is cut.
       const layers = [];
-      const built = { id, design, group, backPivot, coverSet, coverMat, note, noteMat, signFace, signBulbs, layers };
+      const built = { id, design, group, backPivot, coverSet, coverMat, note, noteMat, signFace, signShadow, signBulbs, layers };
       signFace.visible = false;
       built.layersDone = (async () => {
         // standing pieces
@@ -729,6 +825,11 @@ function create(host, options) {
           pivot.position.x = (L.x - W / 2) * U;
           mesh.position.z = -cutoutDepth / 2;
           pivot.add(mesh);
+          if (set.gold) {
+            const stars = sparkles(sparkleSpots(set, L.w, L.h), L.w, L.h, sparkle);
+            stars.position.z = cutoutDepth / 2;
+            pivot.add(stars);
+          }
           group.add(pivot);
           layers.push({ pivot, index: i, twinkle: face.userData.twinkle, mat: face, phase: Math.random() * 6.28 });
         }
@@ -750,6 +851,10 @@ function create(host, options) {
       if (mat.map) mat.map.dispose();
       mat.map = tex(art, true, renderer);
       mat.needsUpdate = true;
+      if (built.signShadow && !built.signShadow.material.map) { // the outline is the same for every greeting
+        built.signShadow.material.map = tex(signShadowCanvas(art, sign.width), true, renderer);
+        built.signShadow.material.needsUpdate = true;
+      }
       built.signKey = signKey;
       built.signFace.visible = true;
     }
@@ -816,10 +921,19 @@ function create(host, options) {
     const p = state.p, e = ease(p);
     placeCamera(e);
     turntable.rotation.y = THREE.MathUtils.degToRad(pose.yaw);
+    sparkle.uOpen.value = THREE.MathUtils.smoothstep(p, 0.7, 1); // dark while the card is folded
     if (!active) return;
     const fold = G.scene.foldCard(active.design.layers, p);
     active.backPivot.rotation.x = THREE.MathUtils.degToRad(fold.coverAngle);
     active.backPivot.position.y = COVER_HINGE_Y + fold.coverLift * U;
+    const lift = sign.liftFor(active.id, p), signY = H - sign.top - sign.height / 2;
+    // Seen from above, a lifted sign slides down over the note: raise it a little to make up.
+    active.signFace.position.set(0, (signY + lift * 0.25) * U, 0.031 + lift * U);
+    if (active.signShadow) {
+      active.signShadow.visible = lift > 0.5 && active.signFace.visible;
+      active.signShadow.material.opacity = 0.62 * Math.min(1, lift / 12);
+      active.signShadow.position.set(lift * 0.42 * U, (signY - lift * 0.72) * U, 0.016);
+    }
     for (const L of active.layers) {
       const { angle, depth, height } = fold.pieces[L.index];
       L.pivot.rotation.x = THREE.MathUtils.degToRad(angle);
@@ -890,6 +1004,7 @@ function create(host, options) {
     renderer.setSize(w, h, false);
     composer.setSize(w, h);
     bloom.setSize(w / 2, h / 2);
+    sparkle.uHeight.value = renderer.domElement.height;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }

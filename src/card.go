@@ -18,9 +18,10 @@ const (
 	DesignTukTuk      Design = "tuktuk"
 	DesignTemple      Design = "temple"
 	DesignRiverfront  Design = "riverfront"
+	DesignLanna       Design = "lanna"
 )
 
-var designs = []Design{DesignForest, DesignGingerbread, DesignTukTuk, DesignTemple, DesignRiverfront}
+var designs = []Design{DesignForest, DesignGingerbread, DesignTukTuk, DesignTemple, DesignRiverfront, DesignLanna}
 
 func (d Design) Valid() bool {
 	for _, k := range designs {

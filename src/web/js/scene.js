@@ -207,7 +207,8 @@
       }
 
       // The note on the back wall holds the message.
-      const marquee = el("div", "card-marquee", inside);
+      const lifted = G.marquee.liftFor(design.id, 1) > 0; // a lifted sign must leave the flat face
+      const marquee = el("div", "card-marquee", lifted ? back : inside);
       marquee.setAttribute("aria-hidden", "true");
       const sign = G.marquee;
       Object.assign(marquee.style, { width: sign.width + "px", height: sign.height + "px", top: sign.top + "px" });
@@ -239,7 +240,7 @@
       const when = formatWritten(cardData);
       if (when) setText(el("p", "date", content), when, lang);
 
-      parts = { base, back, shade, inside, outside, layers, pieces: design.layers, box, content };
+      parts = { id: design.id, base, back, shade, inside, outside, layers, pieces: design.layers, marquee: lifted ? marquee : null, box, content };
       refit();
       apply();
     }
@@ -284,6 +285,12 @@
       parts.outside.style.visibility = insideShows ? "hidden" : "visible";
       parts.shade.style.visibility = insideShows ? "visible" : "hidden";
       parts.shade.style.opacity = (0.55 * (1 - e)).toFixed(3);
+      if (parts.marquee) {
+        const lift = G.marquee.liftFor(parts.id, p);
+        parts.marquee.style.visibility = insideShows ? "visible" : "hidden";
+        parts.marquee.style.transform = `translate3d(-50%, ${(-lift * 0.25).toFixed(2)}px, ${(0.5 + lift).toFixed(2)}px)`;
+        parts.marquee.style.filter = `drop-shadow(${(lift * 0.3).toFixed(1)}px ${(4 + lift * 0.6).toFixed(1)}px ${(3 + lift * 0.25).toFixed(1)}px #1f110999)`;
+      }
       parts.layers.forEach((layer, i) => {
         const { angle, depth, height } = fold.pieces[i];
         layer.style.transform = `translate3d(0, ${depth.toFixed(2)}px, ${height.toFixed(3)}px) rotateX(${(-90 - angle).toFixed(2)}deg)`;
