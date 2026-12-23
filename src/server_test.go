@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"image/jpeg"
 	"io"
 	"log/slog"
 	"mime/multipart"
@@ -50,6 +51,57 @@ type created struct {
 	URL       string     `json:"url"`
 }
 
+func TestCardShareImages(t *testing.T) {
+	ts, _ := newTestServer(t)
+	for _, greeting := range []Greeting{GreetingChristmas, GreetingNewYear} {
+		for _, design := range designs {
+			for _, lang := range []Lang{LangEN, LangTH} {
+				t.Run(string(greeting)+"/"+string(design)+"/"+string(lang), func(t *testing.T) {
+					c, code := create(t, ts, map[string]string{
+						"design": string(design), "lang": string(lang), "greeting": string(greeting), "message": "Warm wishes", "from": "A friend",
+					})
+					if code != http.StatusCreated || c.Card.Greeting != greeting {
+						t.Fatalf("create: status %d, greeting %q", code, c.Card.Greeting)
+					}
+					name := string(design)
+					if greeting == GreetingNewYear {
+						name += "-new-year"
+					}
+					if lang == LangTH {
+						name += "-th"
+					}
+					imagePath := "/og/" + name + ".jpg" + shareImageVersion
+					page, err := http.Get(ts.URL + "/c/" + c.Card.ID)
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer page.Body.Close()
+					body, err := io.ReadAll(page.Body)
+					if err != nil {
+						t.Fatal(err)
+					}
+					want := `property="og:image" content="https://greeting.example` + imagePath + `"`
+					if page.StatusCode != http.StatusOK || !strings.Contains(string(body), want) {
+						t.Fatalf("card page needs the share image %s", imagePath)
+					}
+					image, err := http.Get(ts.URL + imagePath)
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer image.Body.Close()
+					if image.StatusCode != http.StatusOK || image.Header.Get("Content-Type") != "image/jpeg" {
+						t.Fatalf("share image returned %d (%s)", image.StatusCode, image.Header.Get("Content-Type"))
+					}
+					cfg, err := jpeg.DecodeConfig(image.Body)
+					if err != nil || cfg.Width != 1200 || cfg.Height != 630 {
+						t.Fatalf("share image is %dx%d: %v", cfg.Width, cfg.Height, err)
+					}
+				})
+			}
+		}
+	}
+}
+
 func create(t *testing.T, ts *httptest.Server, fields map[string]string) (created, int) {
 	t.Helper()
 	body, ct := form(t, fields)
@@ -74,6 +126,9 @@ func TestCreateViewEditDelete(t *testing.T) {
 	if !ValidID(c.Card.ID) || c.EditToken == "" || c.URL != "https://greeting.example/c/"+c.Card.ID {
 		t.Fatalf("unexpected create result: %+v", c)
 	}
+	if c.Card.Greeting != GreetingChristmas {
+		t.Fatalf("blank greeting should default to Christmas, got %q", c.Card.Greeting)
+	}
 	if c.Card.Message != "สุขสันต์วันคริสต์มาส\n\nรักนะ" {
 		t.Errorf("message not cleaned: %q", c.Card.Message)
 	}
@@ -97,12 +152,23 @@ func TestCreateViewEditDelete(t *testing.T) {
 	if res, _ := http.DefaultClient.Do(req); res.StatusCode != http.StatusForbidden {
 		t.Fatalf("edit with wrong token: %d", res.StatusCode)
 	}
-	body, ct = form(t, map[string]string{"design": "forest", "lang": "en", "message": "Hi", "from": "Me"})
-	req, _ = http.NewRequest(http.MethodPut, ts.URL+"/api/cards/"+c.Card.ID, body)
-	req.Header.Set("Content-Type", ct)
-	req.Header.Set("Authorization", "Bearer "+c.EditToken)
-	if res, _ := http.DefaultClient.Do(req); res.StatusCode != http.StatusOK {
-		t.Fatalf("edit: %d", res.StatusCode)
+	fields := map[string]string{"design": "forest", "lang": "en", "message": "Hi", "from": "Me", "greeting": "new-year"}
+	for range 2 {
+		body, ct = form(t, fields)
+		req, _ = http.NewRequest(http.MethodPut, ts.URL+"/api/cards/"+c.Card.ID, body)
+		req.Header.Set("Content-Type", ct)
+		req.Header.Set("Authorization", "Bearer "+c.EditToken)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var updated created
+		err = json.NewDecoder(res.Body).Decode(&updated)
+		res.Body.Close()
+		if err != nil || res.StatusCode != http.StatusOK || updated.Card.Greeting != GreetingNewYear {
+			t.Fatalf("edit: status %d, greeting %q, error %v", res.StatusCode, updated.Card.Greeting, err)
+		}
+		delete(fields, "greeting") // Older clients can edit the card without changing its banner.
 	}
 
 	req, _ = http.NewRequest(http.MethodDelete, ts.URL+"/api/cards/"+c.Card.ID, nil)
@@ -122,6 +188,9 @@ func TestCreateNeedsMessageAndName(t *testing.T) {
 	}
 	if _, code := create(t, ts, map[string]string{"design": "nope", "lang": "en", "message": "x", "from": "y"}); code != http.StatusBadRequest {
 		t.Fatalf("want 400 for unknown design, got %d", code)
+	}
+	if _, code := create(t, ts, map[string]string{"design": "forest", "lang": "en", "greeting": "nope", "message": "x", "from": "y"}); code != http.StatusBadRequest {
+		t.Fatalf("want 400 for unknown greeting, got %d", code)
 	}
 }
 

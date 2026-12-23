@@ -4,9 +4,10 @@
   const T = {
     en: {
       langName: "English",
-      title: "Make a Christmas card",
+      title: "Make a holiday card",
       subtitle: "Pick a design, write a few lines, and send your friend their own link.",
       design: "Design",
+      banner: "Banner",
       d_forest: "Snowy forest",
       d_gingerbread: "Gingerbread lane",
       d_tuktuk: "Tuk-tuk Christmas",
@@ -25,6 +26,8 @@
       saving: "Saving…",
       openPreview: "Open the card",
       closePreview: "Close the card",
+      resetView: "Reset view",
+      orbitHint: "Drag sideways to turn · Drag down for top view",
       linkReady: "Your card is ready. Send this link to your friend:",
       copy: "Copy link",
       copied: "Copied",
@@ -39,7 +42,13 @@
       demoSave: "This is a preview. Saving works on the real site.",
       // card
       coverTitle: "Merry Christmas",
+      marqueeLead: "Merry",
+      marqueeTitle: "Christmas",
       coverYear: "& a happy new year",
+      newYearTitle: "Happy New Year",
+      newYearWish: "May the year ahead bring you joy",
+      newYearLead: "Happy",
+      newYearMain: "New Year",
       coverFor: "For {to}",
       dear: "Dear {to},",
       signed: "From {from}",
@@ -53,9 +62,10 @@
     },
     th: {
       langName: "ไทย",
-      title: "ทำการ์ดคริสต์มาส",
+      title: "ทำการ์ดส่งความสุข",
       subtitle: "เลือกลาย เขียนคำอวยพร แล้วส่งลิงก์การ์ดให้เพื่อนแต่ละคน",
       design: "ลายการ์ด",
+      banner: "ข้อความบนป้ายไฟ",
       d_forest: "ป่าหิมะ",
       d_gingerbread: "ซอยขนมปังขิง",
       d_tuktuk: "ตุ๊กตุ๊กคริสต์มาส",
@@ -74,6 +84,8 @@
       saving: "กำลังบันทึก…",
       openPreview: "เปิดการ์ด",
       closePreview: "ปิดการ์ด",
+      resetView: "กลับมุมเดิม",
+      orbitHint: "ลากไปด้านข้างเพื่อหมุน · ลากลงเพื่อดูจากด้านบน",
       linkReady: "การ์ดพร้อมแล้ว ส่งลิงก์นี้ให้เพื่อนได้เลย",
       copy: "คัดลอกลิงก์",
       copied: "คัดลอกแล้ว",
@@ -87,7 +99,13 @@
       err_generic: "มีบางอย่างผิดพลาด ลองใหม่อีกครั้ง",
       demoSave: "นี่คือตัวอย่าง การบันทึกใช้ได้บนเว็บจริง",
       coverTitle: "สุขสันต์วันคริสต์มาส",
+      marqueeLead: "สุขสันต์วัน",
+      marqueeTitle: "คริสต์มาส",
       coverYear: "และสวัสดีปีใหม่",
+      newYearTitle: "สวัสดีปีใหม่",
+      newYearWish: "ขอให้เป็นปีที่ดี",
+      newYearLead: "สวัสดี",
+      newYearMain: "ปีใหม่",
       coverFor: "ถึง {to}",
       dear: "ถึง {to}",
       signed: "จาก {from}",
@@ -105,6 +123,16 @@
     let s = (T[lang] && T[lang][key]) || T.en[key] || key;
     if (vars) for (const k in vars) s = s.split("{" + k + "}").join(vars[k]);
     return s;
+  }
+
+  function greetingText(lang, greeting) {
+    const newYear = greeting === "new-year";
+    return {
+      title: t(lang, newYear ? "newYearTitle" : "coverTitle"),
+      subtitle: t(lang, newYear ? "newYearWish" : "coverYear"),
+      lead: t(lang, newYear ? "newYearLead" : "marqueeLead"),
+      main: t(lang, newYear ? "newYearMain" : "marqueeTitle"),
+    };
   }
 
   function uiLang() {
@@ -131,5 +159,5 @@
     document.dispatchEvent(new CustomEvent("greeting:lang", { detail: lang }));
   }
 
-  G.i18n = { T, t, uiLang, setUILang, applyUI };
+  G.i18n = { T, t, greetingText, uiLang, setUILang, applyUI };
 })(window.Greeting = window.Greeting || {});

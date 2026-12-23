@@ -22,11 +22,15 @@
     onToggle(open) { toggleBtn.dataset.i18n = open ? "closePreview" : "openPreview"; toggleBtn.textContent = t(ui, toggleBtn.dataset.i18n); },
   });
   toggleBtn.addEventListener("click", () => scene.toggle());
+  $("reset-view").addEventListener("click", () => scene.resetView());
+  const greetingField = $("card-greeting");
+  greetingField.addEventListener("change", () => refreshPreview(true));
 
   function draft() {
     return {
       design: state.design,
       lang: state.lang,
+      greeting: greetingField.querySelector(":checked").value,
       to: $("to").value.trim(),
       message: $("message").value.trim(),
       from: $("from").value.trim(),
@@ -149,7 +153,7 @@
     if (DEMO) { status(t(ui, "demoSave")); showFriendView(d); return; }
 
     const fd = new FormData();
-    for (const k of ["design", "lang", "to", "message", "from", "timeZone"]) fd.append(k, d[k]);
+    for (const k of ["design", "lang", "greeting", "to", "message", "from", "timeZone"]) fd.append(k, d[k]);
     if (state.photoBlob) fd.append("photo", state.photoBlob, "photo.jpg");
 
     const btn = $("save");
@@ -163,7 +167,7 @@
         status(t(ui, errKey[body.error] || "err_generic"));
         return;
       }
-      showResult(location.origin + "/c/" + body.card.id);
+      showResult(location.origin + "/c/" + body.card.id, body.card);
     } catch (_) {
       status(t(ui, "err_network"));
     } finally {
@@ -172,12 +176,13 @@
     }
   });
 
-  function showResult(url) {
+  function showResult(url, card) {
     $("result").classList.remove("hidden");
     $("link").textContent = url;
     $("link").href = url;
     $("view").href = url;
     $("share").classList.toggle("hidden", !navigator.share);
+    $("share").dataset.title = G.i18n.greetingText(card.lang, card.greeting).title;
     $("result").scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
   $("copy").addEventListener("click", async () => {
@@ -191,7 +196,7 @@
   });
   $("share").addEventListener("click", () => {
     const url = $("link").textContent;
-    navigator.share({ title: t(state.lang, "coverTitle"), url }).catch(() => {});
+    navigator.share({ title: $("share").dataset.title, url }).catch(() => {});
   });
   $("another").addEventListener("click", () => reset());
 

@@ -10,27 +10,35 @@
 <meta property="og:description" content="{{.Desc}}">
 <meta property="og:url" content="{{.URL}}">
 <meta property="og:image" content="{{.Image}}">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="{{.Image}}">
 <meta name="theme-color" content="#0c1424">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/app.css?v=2">
 </head>
 <body>
 <main class="maker">
   <section class="preview">
-    <div id="stage" aria-label="Card preview"></div>
+    <div id="stage" aria-label="Card preview" aria-describedby="orbit-hint"></div>
     <div class="hud bottom">
-      <button type="button" class="btn" id="toggle" data-i18n="openPreview"></button>
+      <div class="stage-actions">
+        <button type="button" class="btn" id="toggle" data-i18n="openPreview"></button>
+        <button type="button" class="btn subtle" id="reset-view" data-i18n="resetView"></button>
+      </div>
+      <p id="orbit-hint" class="orbit-hint" data-i18n="orbitHint"></p>
     </div>
   </section>
 
   <section class="panel-form">
     <header>
-      <h1 data-i18n="title"></h1>
       <div class="lang-switch" role="group" aria-label="Language">
         <button type="button" data-lang-btn="en">EN</button><button type="button" data-lang-btn="th">ไทย</button>
       </div>
     </header>
+    <h1 data-i18n="title"></h1>
     <p class="sub" data-i18n="subtitle"></p>
 
     <form id="form" novalidate>
@@ -38,6 +46,13 @@
         <span class="label" data-i18n="design"></span>
         <div class="designs" id="designs" role="radiogroup"></div>
       </div>
+      <fieldset class="field greeting-field" id="card-greeting">
+        <legend class="label" data-i18n="banner"></legend>
+        <div class="seg">
+          <label><input type="radio" name="greeting" value="christmas" checked><span data-i18n="coverTitle"></span></label>
+          <label><input type="radio" name="greeting" value="new-year"><span data-i18n="newYearTitle"></span></label>
+        </div>
+      </fieldset>
       <div class="field">
         <span class="label" data-i18n="cardLang"></span>
         <div class="seg" role="radiogroup" id="card-lang">
@@ -83,13 +98,14 @@
     </div>
   </section>
 </main>
-<script src="/js/i18n.js"></script>
+<script src="/js/i18n.js?v=3"></script>
 <script src="/js/designs.js"></script>
 <script src="/js/design-temple.js"></script>
-<script src="/js/scene3d.js"></script>
+<script src="/js/marquee.js?v=2"></script>
+<script src="/js/scene3d.js?v=3"></script>
 <script src="/js/snow.js"></script>
-<script src="/js/scene.js"></script>
+<script src="/js/scene.js?v=3"></script>
 <script src="/js/letter.js"></script>
-<script src="/js/maker.js"></script>
+<script src="/js/maker.js?v=2"></script>
 </body>
 </html>

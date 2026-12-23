@@ -11,6 +11,9 @@
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   const reduceMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const lowerTilt = 10;
+  const pitchOffset = (pitch, rise) => pitch * (pitch < 0 ? lowerTilt : rise);
+  const flatTilt = (e) => 52 + 12 * e;
 
   function el(tag, cls, parent) {
     const e = document.createElement(tag);
@@ -62,8 +65,61 @@
     return best;
   }
 
+  function bindCardControls(host, surface, pose, riseForPose, toggle, interactive) {
+    if (!interactive) return () => {};
+    const events = new AbortController();
+    const on = { signal: events.signal };
+    let drag;
+    function turn(yawDelta, tiltDelta) {
+      pose.yaw = (pose.yaw + yawDelta) % 360;
+      const rise = riseForPose();
+      const offset = clamp(pitchOffset(pose.pitch, rise) + tiltDelta, -lowerTilt, rise);
+      pose.pitch = offset / (offset < 0 ? lowerTilt : rise);
+    }
+    surface.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0 || drag || ev.target.closest("button, a, input, textarea, select, label")) return;
+      drag = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, moved: false };
+      surface.setPointerCapture(ev.pointerId);
+    }, on);
+    surface.addEventListener("pointermove", (ev) => {
+      if (drag?.id !== ev.pointerId) return;
+      const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
+      if (!drag.moved && Math.hypot(dx, dy) <= 6) return;
+      drag.moved = true;
+      drag.x = ev.clientX;
+      drag.y = ev.clientY;
+      host.classList.add("is-grabbing");
+      turn(dx * 0.85, dy * 180 / Math.max(220, surface.clientHeight));
+    }, on);
+    function end(ev) {
+      if (drag?.id !== ev.pointerId) return;
+      const tap = ev.type === "pointerup" && !drag.moved;
+      drag = null;
+      host.classList.remove("is-grabbing");
+      if (tap) toggle();
+    }
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) surface.addEventListener(type, end, on);
+    host.tabIndex = 0;
+    host.setAttribute("role", "button");
+    host.setAttribute("aria-keyshortcuts", "ArrowLeft ArrowRight ArrowUp ArrowDown Home");
+    host.addEventListener("keydown", (ev) => {
+      switch (ev.key) {
+        case "Enter": case " ": toggle(); break;
+        case "ArrowLeft": turn(-15, 0); break;
+        case "ArrowRight": turn(15, 0); break;
+        case "ArrowUp": turn(0, 6); break;
+        case "ArrowDown": turn(0, -6); break;
+        case "Home": pose.yaw = pose.pitch = 0; break;
+        default: return;
+      }
+      ev.preventDefault();
+    }, on);
+    return () => { events.abort(); host.classList.remove("is-grabbing"); };
+  }
+
   function createFlat(host, options) {
     const opt = Object.assign({ interactive: true, onToggle: null, compact: false }, options);
+    host.classList.remove("stage3d");
     host.classList.add("stage");
     if (opt.compact) host.classList.add("compact");
     host.textContent = "";
@@ -79,8 +135,10 @@
     const snowCanvas = el("canvas", "snow", host);
     const snow = G.snow ? G.snow.start(snowCanvas) : null;
 
-    let state = { p: 0, from: 0, to: 0, t0: 0, dur: 1800, yaw: 0, drag: null, raf: 0, layers: [], data: null };
+    const pose = { yaw: 0, pitch: 0 };
+    const state = { p: 0, from: 0, to: 0, t0: 0, dur: 1800, raf: 0 };
     let parts = null;
+    let scale = 1, viewportHeight = 0;
 
     function build(cardData) {
       const design = G.designs.make(cardData.design);
@@ -127,15 +185,29 @@
       coverText.lang = lang;
       coverText.style.color = design.coverInk;
       const ct = el("div", "cover-title", coverText);
-      setText(ct, G.i18n.t(lang, "coverTitle"), lang);
+      const greeting = G.i18n.greetingText(lang, cardData.greeting);
+      setText(ct, greeting.title, lang);
       const cy = el("div", "cover-sub", coverText);
-      setText(cy, G.i18n.t(lang, "coverYear"), lang);
+      setText(cy, greeting.subtitle, lang);
       if (cardData.to) {
         const cf = el("div", "cover-for", coverText);
         setText(cf, G.i18n.t(lang, "coverFor", { to: cardData.to }), lang);
       }
 
       // The note on the back wall holds the message.
+      const marquee = el("div", "card-marquee", inside);
+      marquee.setAttribute("aria-hidden", "true");
+      const sign = G.marquee;
+      Object.assign(marquee.style, { width: sign.width + "px", height: sign.height + "px", top: sign.top + "px" });
+      const artwork = el("canvas", "", marquee);
+      sign.paint(artwork, design.id, cardData);
+      if (lang === "th" && document.fonts) {
+        document.fonts.load('600 30px Mali', greeting.main).then(() => sign.paint(artwork, design.id, cardData));
+      }
+      sign.bulbs.forEach(([x, y], i) => {
+        const bulb = el("i", "", marquee);
+        Object.assign(bulb.style, { left: x + "px", top: y + "px", animationDelay: -(i % 8) * 0.18 + "s" });
+      });
       const note = el("div", "note" + (cardData.photoUrl ? " has-photo" : ""), inside);
       note.lang = lang;
       note.style.setProperty("--ink", design.palette.ink);
@@ -156,7 +228,6 @@
       if (when) setText(el("p", "date", content), when, lang);
 
       parts = { base, back, shade, inside, outside, layers, box, content };
-      state.layers = layers;
       refit();
       apply();
     }
@@ -169,27 +240,36 @@
 
     function layout() {
       const r = host.getBoundingClientRect();
-      const s = clamp(Math.min(r.width / 660, r.height / 800), 0.3, 1.5);
-      world.style.setProperty("--s", s.toFixed(3));
+      scale = clamp(Math.min(r.width / 660, r.height / 800), 0.3, 1.5);
+      viewportHeight = r.height;
+      world.style.setProperty("--s", scale.toFixed(3));
     }
 
     function apply() {
       const p = state.p;
       const e = ease(p);
-      const tilt = 52 + 12 * e;
-      const sway = reduceMotion() ? 0 : Math.sin(performance.now() / 2600) * 1.5;
+      const normalTilt = flatTilt(e);
+      const tilt = normalTilt - pitchOffset(pose.pitch, normalTilt);
       // The light: foil and rainbow sheen slide as the card turns and opens, and drift slowly.
       const t = performance.now() / 1000;
-      const sx = 50 + state.yaw * 1.6 + (reduceMotion() ? 0 : Math.sin(t * 0.45) * 22) + e * 18;
+      const yaw = -pose.yaw * Math.PI / 180;
+      const sx = 50 + Math.sin(yaw) * 44 + (reduceMotion() ? 0 : Math.sin(t * 0.45) * 22) + e * 18;
       host.style.setProperty("--sx", sx.toFixed(2));
-      world.style.transform = `translateY(calc(var(--s) * ${(-20 + 150 * e).toFixed(1)}px)) scale(var(--s)) rotateX(${tilt.toFixed(2)}deg) rotateZ(${(state.yaw + sway).toFixed(2)}deg)`;
+      const overhead = Math.max(0, pose.pitch);
+      const y = -20 + 150 * e * (1 - overhead) - 56 * overhead;
+      world.style.transform = `translateY(calc(var(--s) * ${y.toFixed(1)}px)) scale(var(--s)) rotateX(${tilt.toFixed(2)}deg)`;
+      card.style.transform = `rotateZ(${(-pose.yaw).toFixed(2)}deg)`;
       if (!parts) return;
       const a = -180 + 90 * e;
       parts.back.style.transform = `translateZ(1.5px) rotateX(${a.toFixed(2)}deg)`;
-      // Show the side of the back panel that faces the viewer. Browsers don't all honour
-      // backface-visibility once a face holds blended or masked layers, so decide it here:
-      // the inside faces the camera when the panel's angle plus the table tilt passes -90°.
-      const insideShows = a + tilt > -90;
+      // Blended faces can ignore backface-visibility. Test the turned normal
+      // against the eye at the viewport's CSS perspective origin instead.
+      const ax = a * Math.PI / 180, tx = tilt * Math.PI / 180;
+      const sin = Math.sin(ax), cos = Math.cos(ax), turned = sin * Math.cos(yaw);
+      const ny = -turned * Math.cos(tx) - cos * Math.sin(tx);
+      const nz = cos * Math.cos(tx) - turned * Math.sin(tx);
+      const eyeY = -0.22 * viewportHeight - y * scale;
+      const insideShows = ny * eyeY + nz * 1400 > scale * (H / 2 * sin + 1.5 * cos);
       parts.inside.style.visibility = insideShows ? "visible" : "hidden";
       parts.outside.style.visibility = insideShows ? "hidden" : "visible";
       parts.shade.style.visibility = insideShows ? "visible" : "hidden";
@@ -227,33 +307,7 @@
       if (opt.onToggle) opt.onToggle(to === 1);
     }
 
-    // Tap to open or close; drag sideways to turn the table.
-    if (opt.interactive) {
-      host.addEventListener("pointerdown", (ev) => {
-        if (ev.target.closest("button, a, input, textarea, select, label")) return;
-        state.drag = { x: ev.clientX, yaw: state.yaw, moved: false, id: ev.pointerId };
-      });
-      host.addEventListener("pointermove", (ev) => {
-        const d = state.drag;
-        if (!d || d.id !== ev.pointerId) return;
-        const dx = ev.clientX - d.x;
-        if (Math.abs(dx) > 6) d.moved = true;
-        if (d.moved) state.yaw = clamp(d.yaw - dx * 0.15, -35, 35);
-      });
-      const end = (ev) => {
-        const d = state.drag;
-        state.drag = null;
-        if (!d || d.id !== ev.pointerId || d.moved) return;
-        go(state.to === 1 ? 0 : 1);
-      };
-      host.addEventListener("pointerup", end);
-      host.addEventListener("pointercancel", () => { state.drag = null; });
-      host.tabIndex = 0;
-      host.setAttribute("role", "button");
-      host.addEventListener("keydown", (ev) => {
-        if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(state.to === 1 ? 0 : 1); }
-      });
-    }
+    const unbind = bindCardControls(host, host, pose, () => flatTilt(ease(state.p)), () => go(state.to === 1 ? 0 : 1), opt.interactive);
 
     const ro = new ResizeObserver(() => layout());
     ro.observe(host);
@@ -261,14 +315,15 @@
     state.raf = requestAnimationFrame(frame);
 
     return {
-      setCard(data) { state.data = data; build(data); },
+      setCard(data) { build(data); },
       open() { go(1); },
       close() { go(0); },
       toggle() { go(state.to === 1 ? 0 : 1); },
       isOpen() { return state.to === 1; },
+      resetView() { pose.yaw = pose.pitch = 0; },
       jump(p) { state.p = state.from = state.to = p; state.t0 = 0; apply(); },
       refit,
-      destroy() { cancelAnimationFrame(state.raf); ro.disconnect(); if (snow) snow.stop(); host.textContent = ""; },
+      destroy() { unbind(); cancelAnimationFrame(state.raf); ro.disconnect(); if (snow) snow.stop(); host.textContent = ""; },
     };
   }
 
@@ -280,5 +335,5 @@
     return createFlat(host, options);
   }
 
-  G.scene = { create, createFlat, setText, formatWritten };
+  G.scene = { create, createFlat, bindCardControls, pitchOffset, setText, formatWritten };
 })(window.Greeting = window.Greeting || {});

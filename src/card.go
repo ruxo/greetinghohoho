@@ -43,13 +43,28 @@ const (
 
 func (l Lang) Valid() bool { return l == LangEN || l == LangTH }
 
+type Greeting string
+
+const (
+	GreetingChristmas Greeting = "christmas"
+	GreetingNewYear   Greeting = "new-year"
+)
+
+func (g Greeting) orChristmas() Greeting {
+	if g == "" {
+		return GreetingChristmas
+	}
+	return g
+}
+
 // Draft is what the maker sends: everything about a card except its identity.
 type Draft struct {
-	Design  Design `json:"design"`
-	Lang    Lang   `json:"lang"`
-	To      string `json:"to"`
-	Message string `json:"message"`
-	From    string `json:"from"`
+	Design   Design   `json:"design"`
+	Lang     Lang     `json:"lang"`
+	Greeting Greeting `json:"greeting"`
+	To       string   `json:"to"`
+	Message  string   `json:"message"`
+	From     string   `json:"from"`
 	// TimeZone is the writer's own time zone (IANA name such as Asia/Bangkok),
 	// so the card shows when it was written in the writer's local time.
 	TimeZone string `json:"timeZone"`
@@ -60,6 +75,7 @@ type Card struct {
 	ID        string    `json:"id"`
 	Design    Design    `json:"design"`
 	Lang      Lang      `json:"lang"`
+	Greeting  Greeting  `json:"greeting"`
 	To        string    `json:"to"`
 	Message   string    `json:"message"`
 	From      string    `json:"from"`
@@ -76,6 +92,7 @@ type PublicCard struct {
 	ID        string    `json:"id"`
 	Design    Design    `json:"design"`
 	Lang      Lang      `json:"lang"`
+	Greeting  Greeting  `json:"greeting"`
 	To        string    `json:"to"`
 	Message   string    `json:"message"`
 	From      string    `json:"from"`
@@ -85,7 +102,7 @@ type PublicCard struct {
 }
 
 func (c Card) Public() PublicCard {
-	p := PublicCard{ID: c.ID, Design: c.Design, Lang: c.Lang, To: c.To, Message: c.Message, From: c.From,
+	p := PublicCard{ID: c.ID, Design: c.Design, Lang: c.Lang, Greeting: c.Greeting.orChristmas(), To: c.To, Message: c.Message, From: c.From,
 		WrittenAt: c.WrittenAt, TimeZone: c.TimeZone}
 	if c.Photo != "" {
 		p.PhotoURL = "/p/" + c.ID + "?v=" + c.UpdatedAt.Format("20060102150405")
@@ -109,6 +126,7 @@ func (d Draft) Normalize() (Draft, error) {
 	out := Draft{
 		Design:   Design(strings.TrimSpace(string(d.Design))),
 		Lang:     Lang(strings.TrimSpace(string(d.Lang))),
+		Greeting: Greeting(strings.TrimSpace(string(d.Greeting))).orChristmas(),
 		To:       cleanLine(d.To),
 		Message:  cleanText(d.Message),
 		From:     cleanLine(d.From),
@@ -126,6 +144,9 @@ func (d Draft) Normalize() (Draft, error) {
 	}
 	if !out.Lang.Valid() {
 		bad["lang"] = "must be en or th"
+	}
+	if out.Greeting != GreetingChristmas && out.Greeting != GreetingNewYear {
+		bad["greeting"] = "unknown greeting"
 	}
 	if out.Message == "" {
 		bad["message"] = "required"
@@ -198,7 +219,7 @@ func NewCard(d Draft, now time.Time) (Card, string, error) {
 		return Card{}, "", err
 	}
 	return Card{
-		ID: id, Design: d.Design, Lang: d.Lang, To: d.To, Message: d.Message, From: d.From,
+		ID: id, Design: d.Design, Lang: d.Lang, Greeting: d.Greeting, To: d.To, Message: d.Message, From: d.From,
 		TimeZone: d.TimeZone, WrittenAt: now.UTC(),
 		TokenHash: hashToken(tok), CreatedAt: now.UTC(), UpdatedAt: now.UTC(),
 	}, tok, nil
@@ -207,6 +228,7 @@ func NewCard(d Draft, now time.Time) (Card, string, error) {
 // Apply changes a card's text and design from a valid draft.
 func (c Card) Apply(d Draft, now time.Time) Card {
 	c.Design, c.Lang, c.To, c.Message, c.From, c.TimeZone = d.Design, d.Lang, d.To, d.Message, d.From, d.TimeZone
+	c.Greeting = d.Greeting
 	c.UpdatedAt, c.WrittenAt = now.UTC(), now.UTC()
 	return c
 }

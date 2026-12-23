@@ -86,6 +86,9 @@ type pageData struct {
 	URL     string
 }
 
+// Bump this when replacing a thumbnail so crawlers can fetch the new image URL.
+const shareImageVersion = "?v=2"
+
 func (s *Server) baseURL(r *http.Request) string {
 	if s.cfg.BaseURL != "" {
 		return strings.TrimRight(s.cfg.BaseURL, "/")
@@ -106,9 +109,9 @@ func (s *Server) handleMaker(w http.ResponseWriter, r *http.Request) {
 	b := s.baseURL(r)
 	s.render(w, http.StatusOK, "index.html", pageData{
 		BaseURL: b, URL: b + "/",
-		Title: "Christmas card maker · ทำการ์ดคริสต์มาส",
-		Desc:  "Make a pop-up Christmas card and send each friend their own link.",
-		Image: b + "/og/forest.jpg",
+		Title: "Holiday card maker · ทำการ์ดส่งความสุข",
+		Desc:  "Make a pop-up holiday card and send each friend their own link.",
+		Image: b + "/og/forest.jpg" + shareImageVersion,
 	})
 }
 
@@ -125,14 +128,25 @@ func (s *Server) handleCardPage(w http.ResponseWriter, r *http.Request) {
 	}
 	pc := c.Public()
 	b := s.baseURL(r)
-	title, desc := "A Christmas card from "+pc.From, "Tap to open your card."
+	occasion, desc := "Christmas", "Tap to open your card."
+	imageName := string(pc.Design)
+	if pc.Greeting == GreetingNewYear {
+		occasion = "New Year"
+		imageName += "-new-year"
+	}
+	title := "A " + occasion + " card from " + pc.From
 	if pc.Lang == LangTH {
-		title, desc = "การ์ดคริสต์มาสจาก "+pc.From, "แตะเพื่อเปิดการ์ดของคุณ"
+		occasion = "คริสต์มาส"
+		if pc.Greeting == GreetingNewYear {
+			occasion = "ปีใหม่"
+		}
+		title, desc = "การ์ด"+occasion+"จาก "+pc.From, "แตะเพื่อเปิดการ์ดของคุณ"
+		imageName += "-th"
 	}
 	w.Header().Set("Cache-Control", "no-cache")
 	s.render(w, http.StatusOK, "card.html", pageData{
 		BaseURL: b, Card: &pc, Title: title, Desc: desc,
-		Image: b + "/og/" + string(pc.Design) + ".jpg", URL: b + "/c/" + pc.ID,
+		Image: b + "/og/" + imageName + ".jpg" + shareImageVersion, URL: b + "/c/" + pc.ID,
 	})
 }
 
@@ -195,7 +209,7 @@ func (s *Server) handleGet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCreate(w http.ResponseWriter, r *http.Request) {
-	draft, photo, ctype, err := s.readForm(w, r)
+	draft, photo, ctype, err := s.readForm(w, r, GreetingChristmas)
 	if err != nil {
 		s.badForm(w, err)
 		return
@@ -227,7 +241,7 @@ func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	draft, photo, ctype, err := s.readForm(w, r)
+	draft, photo, ctype, err := s.readForm(w, r, c.Greeting.orChristmas())
 	if err != nil {
 		s.badForm(w, err)
 		return
@@ -285,8 +299,7 @@ func (s *Server) ownedCard(w http.ResponseWriter, r *http.Request) (Card, bool) 
 var errPhotoTooBig = errors.New("photo too big")
 var errPhotoType = errors.New("photo must be JPEG, PNG or WebP")
 
-// readForm reads a multipart card form: design, lang, to, message, from and an optional photo.
-func (s *Server) readForm(w http.ResponseWriter, r *http.Request) (Draft, []byte, string, error) {
+func (s *Server) readForm(w http.ResponseWriter, r *http.Request, defaultGreeting Greeting) (Draft, []byte, string, error) {
 	r.Body = http.MaxBytesReader(w, r.Body, s.cfg.MaxPhotoBytes+64<<10)
 	if err := r.ParseMultipartForm(1 << 20); err != nil {
 		var mbe *http.MaxBytesError
@@ -295,9 +308,14 @@ func (s *Server) readForm(w http.ResponseWriter, r *http.Request) (Draft, []byte
 		}
 		return Draft{}, nil, "", err
 	}
+	greeting := Greeting(strings.TrimSpace(r.FormValue("greeting")))
+	if greeting == "" {
+		greeting = defaultGreeting
+	}
 	d, err := Draft{
 		Design: Design(r.FormValue("design")), Lang: Lang(r.FormValue("lang")),
-		To: r.FormValue("to"), Message: r.FormValue("message"), From: r.FormValue("from"),
+		Greeting: greeting,
+		To:       r.FormValue("to"), Message: r.FormValue("message"), From: r.FormValue("from"),
 		TimeZone: r.FormValue("timeZone"),
 	}.Normalize()
 	if err != nil {

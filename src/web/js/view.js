@@ -14,10 +14,10 @@
       hint.dataset.i18n = open ? "tapToClose" : "tapToOpen";
       hint.textContent = G.i18n.t(lang, hint.dataset.i18n);
       actions.classList.toggle("hidden", !open);
-      if (open) setTimeout(() => hint.classList.add("hidden"), 2600); else hint.classList.remove("hidden");
     },
   });
   scene.setCard(card);
+  document.getElementById("reset-view").addEventListener("click", () => scene.resetView());
   G.i18n.applyUI(lang);
 
   document.querySelectorAll("[data-lang-btn]").forEach((b) => b.addEventListener("click", () => {

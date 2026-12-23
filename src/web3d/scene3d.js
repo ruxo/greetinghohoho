@@ -370,7 +370,7 @@ function when(card) {
   return G.scene && G.scene.formatWritten ? G.scene.formatWritten(card) : "";
 }
 
-const NOTE = { x: 34, y: 16, w: 452, h: 176, scale: 3 };
+const NOTE = { x: 34, y: 128, w: 452, h: 164, scale: 3 };
 async function drawNote(card, palette, photo) {
   const k = NOTE.scale, c = document.createElement("canvas");
   c.width = NOTE.w * k; c.height = NOTE.h * k;
@@ -437,14 +437,15 @@ async function drawNote(card, palette, photo) {
 function drawCover(base, finBase, card, design) {
   const lang = card.lang === "th" ? "th" : "en";
   const t = G.i18n.t;
+  const greeting = G.i18n.greetingText(lang, card.greeting);
   const art = document.createElement("canvas"), fin = document.createElement("canvas");
   art.width = fin.width = base.width; art.height = fin.height = base.height;
   const a = art.getContext("2d"), f = fin.getContext("2d");
   a.drawImage(base, 0, 0); f.drawImage(finBase, 0, 0);
   const cx = art.width / 2, k = PX;
   const lines = [
-    { text: t(lang, "coverTitle"), size: (lang === "th" ? 34 : 40) * k, weight: 600, y: 210 * k, foil: true },
-    { text: t(lang, "coverYear"), size: 19 * k, weight: 400, y: 246 * k },
+    { text: greeting.title, size: (lang === "th" ? 34 : 40) * k, weight: 600, y: 210 * k, foil: true },
+    { text: greeting.subtitle, size: 19 * k, weight: 400, y: 246 * k },
   ];
   if (card.to) lines.push({ text: t(lang, "coverFor", { to: card.to }), size: 18 * k, weight: 400, y: 290 * k, rule: true });
   for (const L of lines) {
@@ -491,7 +492,7 @@ function webglOK() {
 }
 
 function create(host, options) {
-  const opt = Object.assign({ onToggle: null }, options);
+  const opt = Object.assign({ interactive: true, onToggle: null }, options);
   const W = G.designs.W, H = G.designs.H;
   host.classList.add("stage", "stage3d");
   host.textContent = "";
@@ -508,8 +509,8 @@ function create(host, options) {
   renderer.domElement.className = "gl";
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color("#0b1220");
-  scene.fog = new THREE.Fog("#0b1220", 12, 26);
+  scene.background = new THREE.Color("#0a1b1b");
+  scene.fog = new THREE.Fog("#0a1b1b", 12, 27);
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = 0.5;
@@ -518,15 +519,15 @@ function create(host, options) {
 
   // lights: a warm key lamp with soft shadows, a cool fill, and a little bounce
   scene.add(new THREE.HemisphereLight("#9fb4ff", "#3a2414", 0.35));
-  const key = new THREE.DirectionalLight("#ffe2b8", 1.7);
+  const key = new THREE.DirectionalLight("#ffe2b8", 2);
   key.position.set(-3.2, 7.5, 6.5);
   key.target.position.set(0, 0.8, 1.2);
   key.castShadow = true;
-  key.shadow.mapSize.set(small ? 2048 : 4096, small ? 2048 : 4096);
+  key.shadow.mapSize.set(2048, 2048);
   Object.assign(key.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 20 });
   key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02;
   scene.add(key, key.target);
-  const rim = new THREE.DirectionalLight("#8fb0ff", 0.7);
+  const rim = new THREE.DirectionalLight("#9ddccd", 0.85);
   rim.position.set(4, 3, -3);
   scene.add(rim);
   const lamp = new THREE.PointLight("#ffb46a", 3.5, 9, 2);
@@ -543,16 +544,14 @@ function create(host, options) {
   // a string of fairy lights hanging behind the table
   const bulbN = 28;
   const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.07, 12, 10), new THREE.MeshBasicMaterial({ color: "#ffffff" }), bulbN);
-  const bulbBase = [];
-  const hues = [0.0, 0.08, 0.14, 0.33, 0.55, 0.62, 0.78, 0.9];
+  const bulbColors = ["#ffd49a", "#ffa964", "#ffe9bd", "#e98075", "#ffd49a", "#a0d5bd"];
   const mtx = new THREE.Matrix4();
   for (let i = 0; i < bulbN; i++) {
     const t = i / (bulbN - 1), bx = -7 + t * 14, by = 4.4 - Math.sin(t * Math.PI * 3) ** 2 * 0.6;
     mtx.makeTranslation(bx, by, -4.5);
     bulbs.setMatrixAt(i, mtx);
-    const col = new THREE.Color().setHSL(hues[i % hues.length], 0.9, 0.6);
-    bulbBase.push(col);
-    bulbs.setColorAt(i, col.clone().multiplyScalar(3));
+    const color = new THREE.Color(bulbColors[i % bulbColors.length]);
+    bulbs.setColorAt(i, color.multiplyScalar(1.9));
   }
   scene.add(bulbs);
   const wire = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 40 }, (_, i) => {
@@ -575,18 +574,28 @@ function create(host, options) {
   // post: bloom for the lights, a soft vignette, tone mapping
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.7, 0.5, 1.25);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.42, 0.32, 1.25);
   composer.addPass(bloom);
   const vignette = new ShaderPass({
     uniforms: { tDiffuse: { value: null }, uAmount: { value: 0.9 } },
     vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
-    fragmentShader: "uniform sampler2D tDiffuse; uniform float uAmount; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); float d = distance(vUv, vec2(0.5, 0.48)); c.rgb *= mix(1.0, smoothstep(0.85, 0.25, d), uAmount * 0.85); gl_FragColor = c; }",
+    fragmentShader: "uniform sampler2D tDiffuse; uniform float uAmount; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); float d = distance(vUv, vec2(0.5, 0.48)); c.rgb *= 1.0 - smoothstep(0.25, 0.85, d) * uAmount * 0.85; gl_FragColor = c; }",
   });
   composer.addPass(vignette);
   composer.addPass(new OutputPass());
 
   const time = { value: 0 };
-  const state = { p: 0, from: 0, to: 0, t0: 0, dur: 1800, yaw: 0, drag: null, raf: 0, token: 0, design: null, card: null, alive: true };
+  const state = { p: 0, from: 0, to: 0, t0: 0, dur: 1800, raf: 0, token: 0, card: null, alive: true };
+  const pose = { yaw: 0, pitch: 0 };
+  const turntable = new THREE.Group();
+  turntable.position.z = H * U / 2;
+  scene.add(turntable);
+  const sign = G.marquee;
+  const signGeometry = new THREE.PlaneGeometry(sign.width * U, sign.height * U);
+  const lampGeometry = new THREE.SphereGeometry(0.029, 12, 8);
+  const lampMaterial = new THREE.MeshBasicMaterial();
+  const lampColor = new THREE.Color("#ffdc9d");
+  const glowColor = new THREE.Color();
   const cache = new Map(); // design id -> built group (promise)
   let active = null;       // { group, parts }
 
@@ -597,6 +606,7 @@ function create(host, options) {
       const design = G.designs.make(id);
       const spec = FINISH[id] || { foil: [], holo: [], glow: [] };
       const group = new THREE.Group();
+      group.position.z = -turntable.position.z;
       const edge = edgeMaterial();
 
       // floor
@@ -624,6 +634,17 @@ function create(host, options) {
       inside.position.set(0, (H * U) / 2, 0.0006);
       inside.receiveShadow = true;
       backPivot.add(inside);
+
+      const signMat = new THREE.MeshBasicMaterial({ alphaTest: 0.5 });
+      const signFace = new THREE.Mesh(signGeometry, signMat);
+      signFace.position.set(0, (H - sign.top - sign.height / 2) * U, 0.031);
+      backPivot.add(signFace);
+      const signBulbs = new THREE.InstancedMesh(lampGeometry, lampMaterial, sign.bulbs.length);
+      sign.bulbs.forEach(([x, y], i) => {
+        signBulbs.setMatrixAt(i, mtx.makeTranslation((x - sign.width / 2) * U, (sign.height / 2 - y) * U, 0.014));
+        signBulbs.setColorAt(i, glowColor.copy(lampColor).multiplyScalar(2.2));
+      });
+      signFace.add(signBulbs);
       const coverSet = await paintSet(design.cover, W, H, spec);
       const coverMat = paperMaterial(coverSet, renderer, time, { grainRepeat: 4 });
       const cover = new THREE.Mesh(new THREE.PlaneGeometry(W * U, H * U), coverMat);
@@ -639,7 +660,8 @@ function create(host, options) {
 
       // The card shows as soon as its panels are ready; the standing pieces join as each is cut.
       const layers = [];
-      const built = { id, design, group, backPivot, coverSet, coverMat, noteMat, layers };
+      const built = { id, design, group, backPivot, coverSet, coverMat, noteMat, signFace, signBulbs, layers };
+      signFace.visible = false;
       built.layersDone = (async () => {
         // standing pieces
         for (let i = 0; i < design.layers.length; i++) {
@@ -685,6 +707,16 @@ function create(host, options) {
     await fontsReady();
     const photo = await loadImage(card.photoUrl);
     if (token !== state.token) return;
+    const signKey = card.lang + "/" + (card.greeting || "christmas");
+    if (built.signKey !== signKey) {
+      const mat = built.signFace.material;
+      const art = G.marquee.paint(document.createElement("canvas"), built.id, card);
+      if (mat.map) mat.map.dispose();
+      mat.map = tex(art, true, renderer);
+      mat.needsUpdate = true;
+      built.signKey = signKey;
+      built.signFace.visible = true;
+    }
     const noteCanvas = await drawNote(card, built.design.palette, photo);
     if (token !== state.token) return;
     if (built.noteMat.map) built.noteMat.map.dispose();
@@ -707,8 +739,8 @@ function create(host, options) {
     catch (e) { console.error(e); return; }
     if (token !== state.token || !state.alive) return;
     if (!active || active.id !== built.id) {
-      if (active) scene.remove(active.group);
-      scene.add(built.group);
+      if (active) turntable.remove(active.group);
+      turntable.add(built.group);
       active = built;
     }
     await dress(built, card, token);
@@ -719,15 +751,26 @@ function create(host, options) {
   const closedPose = { target: new THREE.Vector3(0, 0.2, (H * U) / 2), dir: new THREE.Vector3(0, 1, 0.62).normalize(), r: 3.15 };
   const openPose = { target: new THREE.Vector3(0, 1.35, 1.4), dir: new THREE.Vector3(0, 0.48, 1).normalize(), r: 3.6 };
   const tmpT = new THREE.Vector3(), tmpD = new THREE.Vector3();
+  function baseElevation(e) {
+    tmpD.lerpVectors(closedPose.dir, openPose.dir, e);
+    return THREE.MathUtils.radToDeg(Math.atan2(tmpD.y, tmpD.z));
+  }
+
   function placeCamera(e) {
     const aspect = camera.aspect;
     const vf = THREE.MathUtils.degToRad(camera.fov), hf = 2 * Math.atan(Math.tan(vf / 2) * aspect);
     const r = closedPose.r + (openPose.r - closedPose.r) * e;
     const dist = (r / Math.sin(Math.min(vf, hf) / 2)) * (aspect < 0.8 ? 0.86 : 0.98);
+    // Portrait framing backs the camera away. Keep the fog behind the card
+    // so the extra distance does not darken the artwork on narrow screens.
+    const fogOffset = Math.max(0, dist - 12);
+    scene.fog.near = 12 + fogOffset;
+    scene.fog.far = 27 + fogOffset;
     tmpT.lerpVectors(closedPose.target, openPose.target, e);
-    tmpD.lerpVectors(closedPose.dir, openPose.dir, e).normalize();
-    const sway = still() ? 0 : Math.sin(performance.now() / 2600) * 1.2;
-    tmpD.applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(state.yaw + sway));
+    const base = baseElevation(e);
+    const elevation = THREE.MathUtils.degToRad(base + G.scene.pitchOffset(pose.pitch, 90 - base));
+    tmpD.set(0, Math.sin(elevation), Math.cos(elevation));
+    camera.up.set(0, tmpD.z, -tmpD.y);
     camera.position.copy(tmpT).addScaledVector(tmpD, dist);
     camera.lookAt(tmpT);
   }
@@ -736,6 +779,7 @@ function create(host, options) {
   function apply() {
     const p = state.p, e = ease(p);
     placeCamera(e);
+    turntable.rotation.y = THREE.MathUtils.degToRad(pose.yaw);
     if (!active) return;
     active.backPivot.rotation.x = (Math.PI / 2) * (1 - e);
     for (const L of active.layers) {
@@ -761,13 +805,15 @@ function create(host, options) {
     }
     time.value = now / 1000;
     apply();
-    // lights twinkle
     if (!still()) {
-      for (let i = 0; i < bulbN; i++) {
-        const tw = 1.8 + Math.sin(now / 420 + i * 1.7) * 0.9 + Math.sin(now / 1300 + i) * 0.6;
-        bulbs.setColorAt(i, bulbBase[i].clone().multiplyScalar(Math.max(0.6, tw)));
+      if (active && state.p > 0.25) {
+        const lights = active.signBulbs;
+        for (let i = 0; i < lights.count; i++) {
+          const intensity = 2.2 + 0.55 * Math.cos(i * Math.PI / 4 - now / 380);
+          lights.setColorAt(i, glowColor.copy(lampColor).multiplyScalar(intensity));
+        }
+        lights.instanceColor.needsUpdate = true;
       }
-      bulbs.instanceColor.needsUpdate = true;
       if (active) for (const L of active.layers) if (L.twinkle) L.mat.emissiveIntensity = 2.3 + Math.sin(now / 700 + L.phase) * 0.6 + Math.sin(now / 230 + L.phase * 3) * 0.2;
       for (let i = 0; i < flakesN; i++) {
         fpos[i * 3 + 1] -= fvel[i] * dt;
@@ -787,25 +833,8 @@ function create(host, options) {
     if (opt.onToggle) opt.onToggle(to === 1);
   }
 
-  // input: tap to open/close, drag sideways to turn
-  const el = renderer.domElement;
-  el.addEventListener("pointerdown", (ev) => { state.drag = { x: ev.clientX, yaw: state.yaw, moved: false, id: ev.pointerId }; });
-  el.addEventListener("pointermove", (ev) => {
-    const d = state.drag;
-    if (!d || d.id !== ev.pointerId) return;
-    const dx = ev.clientX - d.x;
-    if (Math.abs(dx) > 6) d.moved = true;
-    if (d.moved) state.yaw = clamp(d.yaw - dx * 0.18, -40, 40);
-  });
-  el.addEventListener("pointerup", (ev) => {
-    const d = state.drag; state.drag = null;
-    if (!d || d.id !== ev.pointerId || d.moved) return;
-    go(state.to === 1 ? 0 : 1);
-  });
-  el.addEventListener("pointercancel", () => { state.drag = null; });
-  host.tabIndex = 0;
-  host.setAttribute("role", "button");
-  host.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(state.to === 1 ? 0 : 1); } });
+  const visibleRise = () => 90 - baseElevation(ease(state.p));
+  const unbind = G.scene.bindCardControls(host, renderer.domElement, pose, visibleRise, () => go(state.to === 1 ? 0 : 1), opt.interactive);
 
   function resize() {
     const r = host.getBoundingClientRect();
@@ -821,18 +850,20 @@ function create(host, options) {
   resize();
   state.raf = requestAnimationFrame(frame);
 
-  if (window.GREETING_DEBUG) window.__g3d = { scene, state, get active() { return active; } };
+  if (window.GREETING_DEBUG) window.__g3d = { scene, state, pose, get active() { return active; } };
   return {
     setCard(card) { setCard(card); },
     open() { go(1); },
     close() { go(0); },
     toggle() { go(state.to === 1 ? 0 : 1); },
     isOpen() { return state.to === 1; },
+    resetView() { pose.yaw = pose.pitch = 0; },
     jump(p) { state.p = state.from = state.to = p; state.t0 = 0; apply(); },
     refit() {},
     ready() { return state.card ? buildDesign(state.card.design) : Promise.resolve(); },
     destroy() {
       state.alive = false;
+      unbind();
       cancelAnimationFrame(state.raf);
       ro.disconnect();
       cache.forEach((job) => job.then((b) => b.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); })).catch(() => {}));
