@@ -8,11 +8,18 @@
   })();
   const actions = document.getElementById("actions");
 
+  // The message shows by itself the first time the card opens, a moment later so the pop-up is seen first.
+  let messageSeen = false, showTimer = 0;
   const scene = G.scene.create(document.getElementById("stage"), {
-    onToggle(open) { actions.classList.toggle("hidden", !open); },
+    onToggle(open) { actions.classList.toggle("hidden", !open); clearTimeout(showTimer); },
+    onOpened() { if (!messageSeen) showTimer = setTimeout(readMessage, 300); },
     onNote: readMessage,
   });
-  function readMessage() { G.letter.show(card, lang); }
+  function readMessage() {
+    messageSeen = true;
+    clearTimeout(showTimer);
+    G.letter.show(card, lang);
+  }
   scene.setCard(card);
   document.getElementById("reset-view").addEventListener("click", () => scene.resetView());
   G.i18n.applyUI(lang);

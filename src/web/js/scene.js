@@ -144,7 +144,7 @@
   }
 
   function createFlat(host, options) {
-    const opt = Object.assign({ interactive: true, onToggle: null, onNote: null, compact: false }, options);
+    const opt = Object.assign({ interactive: true, onToggle: null, onOpened: null, onNote: null, compact: false }, options);
     host.classList.remove("stage3d");
     host.classList.add("stage");
     if (opt.compact) host.classList.add("compact");
@@ -303,7 +303,10 @@
       if (state.t0) {
         const t = clamp((now - state.t0) / state.dur, 0, 1);
         state.p = state.from + (state.to - state.from) * t;
-        if (t >= 1) state.t0 = 0;
+        if (t >= 1) {
+          state.t0 = 0;
+          if (state.to === 1 && opt.onOpened) opt.onOpened();
+        }
       }
       apply();
       state.raf = requestAnimationFrame(frame);
