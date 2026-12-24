@@ -10,8 +10,8 @@
   const state = {
     design: "forest",
     lang: ui,
-    photoBlob: null,      // new photo chosen in this session (already resized)
-    photoURL: "",         // object URL for the new photo, or the saved photo's URL
+    photoBlob: null,      // the card's photo (already resized)
+    photoURL: "",         // object URL for photoBlob
     maxPhoto: 20 << 20,
   };
 
@@ -87,31 +87,48 @@
   $("message").addEventListener("input", () => { clearErr("message"); count(); refreshPreview(true); });
 
   // ---------- photo ----------
-  $("photo").addEventListener("change", async (ev) => {
+  $("photo").addEventListener("change", (ev) => {
     const f = ev.target.files && ev.target.files[0];
     ev.target.value = "";
-    clearErr("photo");
-    if (!f) return;
-    try {
-      const blob = await shrink(f, 1200, 0.85);
-      if (blob.size > state.maxPhoto) { showErr("photo", t(ui, "err_photo_too_big")); return; }
-      setPhoto(blob, URL.createObjectURL(blob));
-      refreshPreview(true);
-    } catch (_) {
-      showErr("photo", t(ui, "err_photo_type"));
-    }
+    if (f) addPhoto(f);
   });
+  // Text copied from Word or Excel also carries a picture of itself, so a paste that has text stays a text paste.
+  $("message").addEventListener("paste", (ev) => {
+    const f = [...ev.clipboardData.files].find((x) => x.type.startsWith("image/"));
+    if (!f || ev.clipboardData.getData("text/plain")) return;
+    ev.preventDefault();
+    addPhoto(f);
+  });
+  let preparing = null; // the latest photo still being resized; resolves to false when that photo can't be used
+  function addPhoto(file) {
+    clearErr("photo");
+    const mine = shrink(file, 1200, 0.85).then(
+      (blob) => finish(blob, blob.size > state.maxPhoto ? "err_photo_too_big" : ""),
+      () => finish(null, "err_photo_type"));
+    preparing = mine;
+    function finish(blob, err) {
+      if (preparing !== mine) return true; // replaced or removed in the meantime
+      preparing = null;
+      if (err) { showErr("photo", err); return false; }
+      setPhoto(blob);
+      refreshPreview(true);
+      return true;
+    }
+  }
   $("photo-remove").addEventListener("click", () => {
-    setPhoto(null, "");
+    setPhoto(null);
     refreshPreview(false);
   });
-  function setPhoto(blob, url) {
-    if (state.photoBlob && state.photoURL) URL.revokeObjectURL(state.photoURL);
+  /* Show this photo, or none, in place of the current one and any still being resized. */
+  function setPhoto(blob) {
+    preparing = null;
+    clearErr("photo");
+    if (state.photoURL) URL.revokeObjectURL(state.photoURL);
     state.photoBlob = blob;
-    state.photoURL = url;
-    $("photo-thumb").src = url || "";
-    $("photo-thumb").classList.toggle("hidden", !url);
-    $("photo-remove").classList.toggle("hidden", !url);
+    state.photoURL = blob ? URL.createObjectURL(blob) : "";
+    $("photo-thumb").src = state.photoURL;
+    $("photo-thumb").classList.toggle("hidden", !blob);
+    $("photo-remove").classList.toggle("hidden", !blob);
   }
   /* Resize in the browser and save as JPEG. This also drops the photo's hidden
    * details (like where it was taken) before it leaves the device. */
@@ -137,9 +154,15 @@
   }
 
   // ---------- errors ----------
-  function showErr(field, msg) { const e = $("err-" + field); if (e) e.textContent = msg; }
-  function clearErr(field) { const e = $("err-" + field); if (e) e.textContent = ""; }
-  function status(msg) { $("status").textContent = msg || ""; }
+  function showErr(field, key) { say($("err-" + field), key); }
+  function clearErr(field) { say($("err-" + field), ""); }
+  function status(key) { say($("status"), key); }
+  /* Show the text for this key, or nothing. data-i18n makes a language switch translate it too. */
+  function say(el, key) {
+    if (!el) return;
+    if (key) el.dataset.i18n = key; else delete el.dataset.i18n;
+    el.textContent = key ? t(ui, key) : "";
+  }
   const errKey = { card_too_big: "err_card_too_big", photo_too_big: "err_photo_too_big", photo_type: "err_photo_type" };
 
   // ---------- saving ----------
@@ -148,29 +171,33 @@
     status("");
     const d = draft();
     let ok = true;
-    if (!d.message) { showErr("message", t(ui, "err_required")); ok = false; }
-    if (!d.from) { showErr("from", t(ui, "err_required")); ok = false; }
+    if (!d.message) { showErr("message", "err_required"); ok = false; }
+    if (!d.from) { showErr("from", "err_required"); ok = false; }
     if (!ok) return;
-    if (DEMO) { status(t(ui, "demoSave")); showFriendView(d); return; }
-
-    const fd = new FormData();
-    for (const k of ["design", "lang", "greeting", "to", "message", "from", "timeZone"]) fd.append(k, d[k]);
-    if (state.photoBlob) fd.append("photo", state.photoBlob, "photo.jpg");
 
     const btn = $("save");
     btn.disabled = true;
     btn.textContent = t(ui, "saving");
     try {
+      let usable = true;
+      while (preparing) usable = await preparing; // another photo may be added while waiting
+      if (!usable) return;
+      d.photoUrl = state.photoURL;
+      if (DEMO) { status("demoSave"); showFriendView(d); return; }
+
+      const fd = new FormData();
+      for (const k of ["design", "lang", "greeting", "to", "message", "from", "timeZone"]) fd.append(k, d[k]);
+      if (state.photoBlob) fd.append("photo", state.photoBlob, "photo.jpg");
       const res = await fetch("/api/cards", { method: "POST", body: fd });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        if (body.fields) for (const f in body.fields) showErr(f, t(ui, "err_required"));
-        status(t(ui, errKey[body.error] || "err_generic"));
+        if (body.fields) for (const f in body.fields) showErr(f, "err_required");
+        status(errKey[body.error] || "err_generic");
         return;
       }
       showResult(location.origin + "/c/" + body.card.id, body.card);
     } catch (_) {
-      status(t(ui, "err_network"));
+      status("err_network");
     } finally {
       btn.disabled = false;
       btn.textContent = t(ui, "save");
@@ -202,7 +229,7 @@
   $("another").addEventListener("click", () => reset());
 
   function reset() {
-    setPhoto(null, "");
+    setPhoto(null);
     $("to").value = ""; $("message").value = ""; // the sender's name stays
     $("result").classList.add("hidden");
     $("save").textContent = t(ui, "save");
