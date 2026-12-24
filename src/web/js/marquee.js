@@ -7,7 +7,12 @@
     tuktuk: ["#3f3d74", "#201630"],
     temple: ["#7d3529", "#3d1914"],
     lanna: ["#96261f", "#4a1013"],
+    chiangmai: ["#17686a", "#0a3a40"],
+    "chiangmai-real": ["#6b2036", "#38101f"],
   };
+
+  // The designs from the north share the Lanna sign.
+  const northern = new Set(["lanna", "chiangmai", "chiangmai-real"]);
 
   // Perimeter order lets both renderers light the bulbs in a loop.
   const bulbs = [];
@@ -24,12 +29,12 @@
     [76, 16.5], [105, 16.5], [134, 16.5], [184, 9], [234, 16.5], [263, 16.5], [292, 16.5], [353, 52],
     [292, 87.5], [263, 87.5], [234, 87.5], [184, 94], [134, 87.5], [105, 87.5], [76, 87.5], [15, 52],
   ];
-  const bulbsFor = (design) => ({ riverfront: riverfrontBulbs, lanna: lannaBulbs })[design] || bulbs;
+  const bulbsFor = (design) => design === "riverfront" ? riverfrontBulbs : northern.has(design) ? lannaBulbs : bulbs;
 
   /* How far the sign stands off the back wall, in card pixels, for opening progress p.
    * It lies flat until the card is well open, so nothing touches it while folding. */
   function liftFor(design, p) {
-    if (design !== "lanna") return 0;
+    if (!northern.has(design)) return 0;
     const t = Math.min(1, Math.max(0, (p - 0.55) / 0.4));
     return 30 * t * t * (3 - 2 * t);
   }
@@ -215,7 +220,7 @@
     canvas.height = height * 3;
     const ctx = canvas.getContext("2d");
     ctx.scale(3, 3);
-    const riverfront = design === "riverfront", lanna = design === "lanna";
+    const riverfront = design === "riverfront", lanna = northern.has(design);
     const trace = riverfront ? riverfrontOutline : outline;
     const frame = ctx.createLinearGradient(0, 0, width, height);
     frame.addColorStop(0, "#f8d693");

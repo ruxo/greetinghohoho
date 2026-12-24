@@ -35,6 +35,8 @@ const FINISH = {
   temple: { foil: ["#f0b23c", "#ffd36e", "#c98a1e", "#c9a24a", "#e0b14a", "#fff0b8"], holo: ["#eef2f8", "#c9d8ee", "#3f6fb5", "#2e4e86", "#2f7d5b"], glow: ["#ffe8a6", "#fff2c4"] },
   riverfront: { foil: ["#efbc6d", "#b98564"], holo: ["#80a7ca", "#497f98"], glow: ["#fff1b8", "#c79563"] },
   lanna: { foil: ["#e3a93c"], polished: ["#e6b04a"], holo: [], glow: ["#ffb95a"] },
+  chiangmai: { foil: ["#e3b04b"], polished: ["#e6b04a"], holo: [], glow: ["#ffbe62"] },
+  "chiangmai-real": { foil: ["#e3b04b"], polished: ["#e6b04a"], holo: [], glow: ["#ffbe62"] },
 };
 // Polished stays under half metal, which also keeps it out of the glitter in paperMaterial.
 const FIN_PAPER = "rgb(110,235,0)", FIN_FOIL = "rgb(190,80,255)", FIN_POLISHED = "rgb(110,95,105)", FIN_HOLO = "rgb(150,40,140)";

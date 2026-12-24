@@ -19,9 +19,12 @@ const (
 	DesignTemple      Design = "temple"
 	DesignRiverfront  Design = "riverfront"
 	DesignLanna       Design = "lanna"
+	DesignChiangMai   Design = "chiangmai"
+	// DesignChiangMaiReal is the same monument from a lifelike picture.
+	DesignChiangMaiReal Design = "chiangmai-real"
 )
 
-var designs = []Design{DesignForest, DesignGingerbread, DesignTukTuk, DesignTemple, DesignRiverfront, DesignLanna}
+var designs = []Design{DesignForest, DesignGingerbread, DesignTukTuk, DesignTemple, DesignRiverfront, DesignLanna, DesignChiangMai, DesignChiangMaiReal}
 
 func (d Design) Valid() bool {
 	for _, k := range designs {
