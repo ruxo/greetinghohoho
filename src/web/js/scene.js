@@ -90,6 +90,17 @@
     return best;
   }
 
+  /* One burst of fireworks as a drawing: rays that leave the middle and bend down at their tips. */
+  function burstSVG({ r, color }) {
+    let rays = "", tips = "";
+    for (let i = 0; i < 34; i++) {
+      const a = i * 2.39996, long = r * (0.55 + 0.45 * ((i * 0.4142) % 1)), x = Math.cos(a) * long, y = Math.sin(a) * long, fall = long * 0.16;
+      rays += `M${(x * 0.06).toFixed(1)} ${(y * 0.06).toFixed(1)}Q${(x * 0.75).toFixed(1)} ${(y * 0.75).toFixed(1)} ${x.toFixed(1)} ${(y + fall).toFixed(1)}`;
+      tips += `<circle cx="${x.toFixed(1)}" cy="${(y + fall).toFixed(1)}" r="1.6"/>`;
+    }
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-r} ${-r} ${2 * r} ${2 * r}" width="${2 * r}" height="${2 * r}"><path d="${rays}" fill="none" stroke="${color}" stroke-width="1.5" stroke-linecap="round"/><g fill="#fff4d8">${tips}</g></svg>`;
+  }
+
   /* tap(ev) runs on a click or touch that isn't a drag; Enter and Space call it without an event. */
   function bindCardControls(host, surface, pose, riseForPose, tap, interactive) {
     if (!interactive) return () => {};
@@ -240,7 +251,18 @@
       const when = formatWritten(cardData);
       if (when) setText(el("p", "date", content), when, lang);
 
-      parts = { id: design.id, base, back, shade, inside, outside, layers, pieces: design.layers, marquee: lifted ? marquee : null, box, content };
+      let fireworks = null;
+      if (design.fireworks) {
+        fireworks = el("div", "fireworks", back);
+        fireworks.setAttribute("aria-hidden", "true");
+        design.fireworks.forEach((b, i) => {
+          const burst = el("div", "", fireworks);
+          burst.innerHTML = burstSVG(b);
+          Object.assign(burst.style, { left: (b.x - b.r) + "px", top: (b.y - b.r) + "px", animationDelay: -(i * 0.618 % 1) * 5.6 + "s" });
+        });
+      }
+
+      parts = { id: design.id, base, back, shade, inside, outside, layers, pieces: design.layers, marquee: lifted ? marquee : null, fireworks, box, content };
       refit();
       apply();
     }
@@ -290,6 +312,10 @@
         parts.marquee.style.visibility = insideShows ? "visible" : "hidden";
         parts.marquee.style.transform = `translate3d(-50%, ${(-lift * 0.25).toFixed(2)}px, ${(0.5 + lift).toFixed(2)}px)`;
         parts.marquee.style.filter = `drop-shadow(${(lift * 0.3).toFixed(1)}px ${(4 + lift * 0.6).toFixed(1)}px ${(3 + lift * 0.25).toFixed(1)}px #1f110999)`;
+      }
+      if (parts.fireworks) {
+        parts.fireworks.style.visibility = insideShows ? "visible" : "hidden";
+        parts.fireworks.style.opacity = clamp((p - 0.7) / 0.3, 0, 1).toFixed(3); // dark while the card is folded
       }
       parts.layers.forEach((layer, i) => {
         const { angle, depth, height } = fold.pieces[i];

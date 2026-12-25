@@ -38,6 +38,7 @@ const FINISH = {
   chiangmai: { foil: ["#e3b04b"], polished: ["#e6b04a"], holo: [], glow: ["#ffbe62"] },
   "chiangmai-real": { foil: ["#e3b04b"], polished: ["#e6b04a"], holo: [], glow: ["#ffbe62"] },
   "mountain-road": { foil: ["#f0c14b"], holo: [], glow: [] },
+  ayutthaya: { foil: ["#f0c56c"], holo: [], glow: ["#ffd08a"] },
 };
 // Polished stays under half metal, which also keeps it out of the glitter in paperMaterial.
 const FIN_PAPER = "rgb(110,235,0)", FIN_FOIL = "rgb(190,80,255)", FIN_POLISHED = "rgb(110,95,105)", FIN_HOLO = "rgb(150,40,140)";
@@ -456,6 +457,110 @@ void main() {
   return points;
 }
 
+// ---------- fireworks ----------
+const SHELL = { rise: 0.9, burn: 3, rays: 66, trail: 28 }; // seconds, and points per ray
+// When each shell goes up again, and how far into that wait it starts.
+const shellTimes = (i) => ({ period: 5.1 + (i * 0.37) % 1.9, phase: (i * 0.618) % 1 });
+
+/* Shells that climb from behind the skyline and burst in front of the back wall, over and over. Every ray of a
+ * burst is a line of points. Each one lights up as the ray reaches it and then fades, which leaves a streak that
+ * bends down at its end.
+ * `bursts` is the design's list: places in card pixels on the wall, from its top left corner. */
+function fireworks(bursts, wPx, hPx, uniforms) {
+  const origin = [], from = [], dir = [], tint = [], info = [], kind = [];
+  const color = new THREE.Color();
+  bursts.forEach((b, i) => {
+    const { period, phase } = shellTimes(i), r = b.r * U;
+    const at = [(b.x - wPx / 2) * U, (hPx - b.y) * U, b.lift * U];
+    const start = [clamp(at[0] * 0.75, -wPx * U * 0.42, wPx * U * 0.42), 0.7, 0.06];
+    color.set(b.color);
+    // `along` is how far out on its ray a point of the burst sits, or how far behind the climbing shell.
+    const add = (d, along, seed, k) => {
+      origin.push(...at); from.push(...start); dir.push(...d); tint.push(color.r, color.g, color.b);
+      info.push(period, phase, along, seed); kind.push(k, r);
+    };
+    for (let ray = 0; ray < SHELL.rays; ray++) {
+      // even over a ball, which is flattened towards the wall
+      const y = 1 - 2 * (ray + 0.5) / SHELL.rays, a = ray * 2.39996 + i, flat = Math.sqrt(1 - y * y), long = r * (0.74 + Math.random() * 0.26), seed = Math.random();
+      const d = [Math.cos(a) * flat * long, y * long, Math.sin(a) * flat * long * 0.3];
+      for (let k = 0; k < SHELL.trail; k++) add(d, (k + 1) / SHELL.trail, seed, 0);
+    }
+    for (let k = 0; k < 16; k++) add([0, 0, 0], k / 16, Math.random(), 1); // the climbing shell
+    add([0, 0, 0], 0, 0, 2); // the flash as it bursts
+  });
+  const geo = new THREE.BufferGeometry();
+  for (const [name, list, size] of [["position", origin, 3], ["from", from, 3], ["dir", dir, 3], ["tint", tint, 3], ["info", info, 4], ["kind", kind, 2]]) geo.setAttribute(name, new THREE.Float32BufferAttribute(list, size));
+  const mat = new THREE.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `
+uniform float uFire, uHeight, uOpen;
+attribute vec3 from, dir, tint;
+attribute vec4 info;
+attribute vec2 kind;
+varying vec3 vColor;
+float hash(float v) { return fract(sin(v * 78.233) * 43758.5453); }
+void main() {
+  const float RISE = ${SHELL.rise.toFixed(2)}, BURN = ${SHELL.burn.toFixed(2)};
+  float turn = uFire / info.x + info.y, shot = floor(turn), s = fract(turn) * info.x;
+  float along = info.z, seed = info.w, r = kind.y, burnt = (s - RISE) / BURN;
+  // every shot bursts a little to the side of the last one
+  vec3 heart = position + vec3(hash(shot + info.y * 7.0) - 0.5, hash(shot * 1.7 + info.y * 3.0) - 0.5, 0.0) * r * 0.3;
+  vec3 p = heart;
+  float light = 0.0, size = 0.0;
+  vColor = tint;
+  if (kind.x < 0.5) {
+    float age = s - RISE, since = age + log(1.0 - along * 0.95) / 2.6; // the ray slows down on its way out
+    if (since > 0.0 && burnt < 1.0) {
+      p += dir * along;
+      p.y -= r * (0.17 * along * along * along + 0.035 * age * age * along);
+      float glitter = mix(1.0, step(0.5, hash(seed * 91.0 + along * 57.0 + floor(uFire * 12.0))) * 1.8, smoothstep(0.4, 0.8, burnt));
+      light = (0.85 * exp(-mix(2.6, 0.9, along) * since) + 0.9 * exp(-14.0 * since)) * (1.0 - burnt * burnt) * glitter;
+      size = mix(0.034, 0.046, along);
+      vColor = mix(vec3(1.0, 0.92, 0.78), tint, smoothstep(0.0, 0.25, since));
+    }
+  } else if (kind.x < 1.5) {
+    float climb = (s - along * 0.26) / RISE;
+    if (climb > 0.0 && climb < 1.0) {
+      p = mix(from, heart, 1.0 - (1.0 - climb) * (1.0 - climb));
+      p.x += (seed - 0.5) * 0.05 * along;
+      light = (1.0 - along) * 0.8;
+      size = mix(0.045, 0.02, along);
+      vColor = vec3(1.0, 0.72, 0.36);
+    }
+  } else if (burnt > 0.0 && burnt < 0.3) {
+    light = 0.75 * exp(-7.0 * (s - RISE));
+    size = r * 1.5;
+  }
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  vColor *= light * uOpen;
+  gl_PointSize = light > 0.0 ? max(1.0, size * projectionMatrix[1][1] * uHeight * 0.5 / -mv.z) : 0.0;
+  if (light <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+}`,
+    fragmentShader: `
+varying vec3 vColor;
+void main() {
+  float r = length(gl_PointCoord * 2.0 - 1.0);
+  gl_FragColor = vec4(vColor * pow(max(0.0, 1.0 - r), 1.5) * 1.5, 1.0);
+}`,
+  });
+  const points = new THREE.Points(geo, mat);
+  points.frustumCulled = false; // the shader moves the points
+  points.raycast = () => {}; // a click goes through to the card behind
+  return points;
+}
+
+/* Sets a lamp to the light that the shells burning at that time throw on the card. */
+function lightFromFireworks(lamp, bursts, fire, open) {
+  lamp.color.setRGB(0, 0, 0);
+  const color = new THREE.Color();
+  bursts.forEach((b, i) => {
+    const { period, phase } = shellTimes(i), turn = fire / period + phase, age = (turn - Math.floor(turn)) * period - SHELL.rise;
+    if (age > 0 && age < SHELL.burn) lamp.color.add(color.set(b.color).multiplyScalar(b.r / 150 * Math.exp(-1.7 * age)));
+  });
+  lamp.intensity = 13 * open;
+}
+
 const edgeMaterial = () => new THREE.MeshStandardMaterial({ color: PAPER, roughness: 0.92, metalness: 0 });
 
 // ---------- the card text, drawn on a canvas ----------
@@ -711,6 +816,8 @@ function create(host, options) {
 
   const time = { value: 0 };
   const sparkle = { uTime: time, uHeight: { value: 1 }, uOpen: { value: 0 } };
+  // The fireworks have their own clock: with reduced motion it stands still while several shells are open.
+  const fire = { uFire: { value: 58.4 }, uHeight: sparkle.uHeight, uOpen: sparkle.uOpen };
   const state = { p: 0, from: 0, to: 0, t0: 0, dur: 1800, raf: 0, token: 0, card: null, alive: true };
   const pose = { yaw: 0, pitch: 0 };
   const turntable = new THREE.Group();
@@ -798,6 +905,12 @@ function create(host, options) {
       const layers = [];
       const built = { id, design, group, backPivot, coverSet, coverMat, note, noteMat, signFace, signShadow, signBulbs, layers };
       signFace.visible = false;
+      if (design.fireworks) {
+        backPivot.add(fireworks(design.fireworks, W, H, fire));
+        built.fireLamp = new THREE.PointLight("#000", 0, 9, 1.4);
+        built.fireLamp.position.set(0, H * U * 1.05, H * U * 0.55);
+        group.add(built.fireLamp);
+      }
       built.layersDone = (async () => {
         // standing pieces
         for (let i = 0; i < design.layers.length; i++) {
@@ -961,7 +1074,9 @@ function create(host, options) {
       }
     }
     time.value = now / 1000;
+    if (!still()) fire.uFire.value = time.value;
     apply();
+    if (active?.fireLamp) lightFromFireworks(active.fireLamp, active.design.fireworks, fire.uFire.value, fire.uOpen.value);
     if (!still()) {
       if (active && state.p > 0.25) {
         const lights = active.signBulbs;

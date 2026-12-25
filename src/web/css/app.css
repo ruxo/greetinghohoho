@@ -85,6 +85,17 @@ a { color: var(--gold); }
 }
 @keyframes marquee-glow { 50% { opacity: 0.66; } }
 
+/* fireworks in front of the back wall */
+.fireworks { position: absolute; inset: 0; transform: translateZ(0.6px); pointer-events: none; }
+.fireworks div { position: absolute; animation: firework 5.6s ease-out infinite; }
+.fireworks svg { display: block; overflow: visible; }
+@keyframes firework {
+  0% { opacity: 0; transform: scale(0.04); }
+  3% { opacity: 1; }
+  26% { opacity: 1; transform: scale(1); }
+  46%, 100% { opacity: 0; transform: translateY(9%) scale(1.05); }
+}
+
 /* the note with the message, on the back wall */
 .note { position: absolute; left: 34px; right: 34px; top: 128px; height: 164px; display: flex; gap: 12px; padding: 12px 16px;
   background: linear-gradient(180deg, #fffdf6, #f8efdc); color: var(--ink, #1f2430); border-radius: 4px;
@@ -194,7 +205,7 @@ a { color: var(--gold); }
   .maker .preview { height: clamp(280px, 54svh, 510px); }
   .panel-form { padding: 16px 20px 32px; }
 }
-@media (prefers-reduced-motion: reduce) { .card-marquee i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .card-marquee i, .fireworks div { animation: none; } }
 .demo-view { z-index: 30; background: #070b14; }
 
 /* ---------- 3D card (js/scene3d.js) ---------- */
