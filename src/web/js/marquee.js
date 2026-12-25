@@ -9,6 +9,7 @@
     lanna: ["#96261f", "#4a1013"],
     chiangmai: ["#17686a", "#0a3a40"],
     "chiangmai-real": ["#6b2036", "#38101f"],
+    "mountain-road": ["#14704a", "#083f2c"],
   };
 
   // The designs from the north share the Lanna sign.

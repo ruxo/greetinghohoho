@@ -37,6 +37,7 @@ const FINISH = {
   lanna: { foil: ["#e3a93c"], polished: ["#e6b04a"], holo: [], glow: ["#ffb95a"] },
   chiangmai: { foil: ["#e3b04b"], polished: ["#e6b04a"], holo: [], glow: ["#ffbe62"] },
   "chiangmai-real": { foil: ["#e3b04b"], polished: ["#e6b04a"], holo: [], glow: ["#ffbe62"] },
+  "mountain-road": { foil: ["#f0c14b"], holo: [], glow: [] },
 };
 // Polished stays under half metal, which also keeps it out of the glitter in paperMaterial.
 const FIN_PAPER = "rgb(110,235,0)", FIN_FOIL = "rgb(190,80,255)", FIN_POLISHED = "rgb(110,95,105)", FIN_HOLO = "rgb(150,40,140)";
@@ -814,7 +815,7 @@ function create(host, options) {
               const half = gr.count / 2;
               geo.addGroup(gr.start, half, 1);
               geo.addGroup(gr.start + half, half, 0);
-            } else geo.addGroup(gr.start, gr.count, 1);
+            } else if (!design.fineEdges) geo.addGroup(gr.start, gr.count, 1); // the sides follow a coarse outline, which shows beside fine leaves
           }
           const pos = geo.attributes.position, uv = geo.attributes.uv;
           for (let v = 0; v < pos.count; v++) uv.setXY(v, (pos.getX(v) + (L.w * U) / 2) / (L.w * U), pos.getY(v) / (L.h * U));
