@@ -39,4 +39,13 @@ Driven:
 
 ## API
 
-Multipart forms in, JSON out. Errors are `{"error": code, "fields": {...}}` with codes `invalid`, `bad_form`, `card_too_big`, `photo_too_big`, `photo_type`, `not_found`, `internal`.
+Multipart forms in, JSON out. Errors are `{"error": code, "fields": {...}}` with codes `invalid`, `bad_form`, `card_too_big`, `photo_too_big`, `photo_type`, `not_found`, `not_allowed`, `internal`.
+
+Every `/api/` call needs a code in the `X-Greeting-Code` header, so that only the website can call the API without effort:
+
+- The code is `<time>.<hash>`: the time in Unix seconds, and the HMAC-SHA-256 in hex of the method, the path and that time, one per line.
+- The page and the server hold the same fixed key (`src/web/js/api.js` and `src/apicode.go`). The key is readable in the page, so it is not a secret; a warning beside it says that using it outside the website is not allowed.
+- A code lasts 15 seconds by the server's clock. The page takes the server's time from the `Date` header of each answer, and sends a refused call once more with the corrected time.
+- A call without a valid code gets 403 `not_allowed`, with the same warning in `message`. A refused call's body is read and thrown away.
+- The live site's nginx passes a call on only when its whole body has arrived, so the time a photo takes to upload counts towards the 15 seconds.
+- Pages, card links, photos, `/stats` and `/healthz` need no code.

@@ -188,7 +188,7 @@
       const fd = new FormData();
       for (const k of ["design", "lang", "greeting", "to", "message", "from", "timeZone"]) fd.append(k, d[k]);
       if (state.photoBlob) fd.append("photo", state.photoBlob, "photo.jpg");
-      const res = await fetch("/api/cards", { method: "POST", body: fd });
+      const res = await G.api.call("/api/cards", { method: "POST", body: fd });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
         if (body.fields) for (const f in body.fields) showErr(f, "err_required");
@@ -275,7 +275,7 @@
 
   // ---------- start ----------
   if (!DEMO) {
-    fetch("/api/config").then((r) => r.json()).then((cfg) => { if (cfg.maxPhotoBytes) state.maxPhoto = cfg.maxPhotoBytes; }).catch(() => {});
+    G.api.call("/api/config").then((r) => r.json()).then((cfg) => { if (cfg.maxPhotoBytes) state.maxPhoto = cfg.maxPhotoBytes; }).catch(() => {});
   }
   syncChoices();
   G.i18n.applyUI(ui);

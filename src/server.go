@@ -68,9 +68,9 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /{$}", s.handleMaker)
 	mux.HandleFunc("GET /c/{id}", s.handleCardPage)
 	mux.HandleFunc("GET /p/{id}", s.handlePhoto)
-	mux.HandleFunc("GET /api/config", s.handleConfig)
-	mux.HandleFunc("POST /api/cards", s.handleCreate)
-	mux.HandleFunc("GET /api/cards/{id}", s.handleGet)
+	mux.HandleFunc("GET /api/config", s.websiteOnly(s.handleConfig))
+	mux.HandleFunc("POST /api/cards", s.websiteOnly(s.handleCreate))
+	mux.HandleFunc("GET /api/cards/{id}", s.websiteOnly(s.handleGet))
 	mux.HandleFunc("GET /stats", s.handleStats)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok")) })
 	for _, p := range []string{"/css/", "/js/", "/fonts/", "/art/", "/og/", "/favicon.svg"} {
@@ -259,8 +259,11 @@ var errCardTooBig = errors.New("card too big")
 var errPhotoTooBig = errors.New("photo too big")
 var errPhotoType = errors.New("photo must be JPEG, PNG or WebP")
 
+// maxCardBytes is the largest card accepted, photo and text together.
+func (s *Server) maxCardBytes() int64 { return s.cfg.MaxPhotoBytes + 64<<10 }
+
 func (s *Server) readForm(w http.ResponseWriter, r *http.Request) (Draft, []byte, string, error) {
-	r.Body = http.MaxBytesReader(w, r.Body, s.cfg.MaxPhotoBytes+64<<10)
+	r.Body = http.MaxBytesReader(w, r.Body, s.maxCardBytes())
 	if err := r.ParseMultipartForm(1 << 20); err != nil {
 		var mbe *http.MaxBytesError
 		if errors.As(err, &mbe) {

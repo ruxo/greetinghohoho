@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func newTestServer(t *testing.T) (*httptest.Server, *Visits) {
@@ -110,7 +111,13 @@ func TestCardShareImages(t *testing.T) {
 func create(t *testing.T, ts *httptest.Server, fields map[string]string) (created, int) {
 	t.Helper()
 	body, ct := form(t, fields)
-	res, err := http.Post(ts.URL+"/api/cards", ct, body)
+	req, err := http.NewRequest(http.MethodPost, ts.URL+"/api/cards", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", ct)
+	req.Header.Set(apiCodeHeader, apiCode(req.Method, req.URL.Path, time.Now()))
+	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,6 +125,83 @@ func create(t *testing.T, ts *httptest.Server, fields map[string]string) (create
 	var c created
 	json.NewDecoder(res.Body).Decode(&c)
 	return c, res.StatusCode
+}
+
+// get opens a path the way the website does, with a code.
+func get(t *testing.T, ts *httptest.Server, path string) *http.Response {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodGet, ts.URL+path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set(apiCodeHeader, apiCode(req.Method, req.URL.Path, time.Now()))
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { res.Body.Close() })
+	return res
+}
+
+func TestAPINeedsACode(t *testing.T) {
+	ts, _ := newTestServer(t)
+	now := time.Now()
+	for name, tc := range map[string]struct {
+		code string
+		want int
+	}{
+		"fresh":              {apiCode("GET", "/api/config", now), http.StatusOK},
+		"none":               {"", http.StatusForbidden},
+		"nonsense":           {"abc.def", http.StatusForbidden},
+		"nearly too old":     {apiCode("GET", "/api/config", now.Add(-10*time.Second)), http.StatusOK},
+		"too old":            {apiCode("GET", "/api/config", now.Add(-17*time.Second)), http.StatusForbidden},
+		"from the future":    {apiCode("GET", "/api/config", now.Add(time.Minute)), http.StatusForbidden},
+		"for another path":   {apiCode("GET", "/api/cards", now), http.StatusForbidden},
+		"for another method": {apiCode("POST", "/api/config", now), http.StatusForbidden},
+		"time changed":       {"9" + apiCode("GET", "/api/config", now), http.StatusForbidden},
+	} {
+		t.Run(name, func(t *testing.T) {
+			req, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/config", nil)
+			req.Header.Set(apiCodeHeader, tc.code)
+			res, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer res.Body.Close()
+			body, _ := io.ReadAll(res.Body)
+			if res.StatusCode != tc.want {
+				t.Fatalf("want %d, got %d %s", tc.want, res.StatusCode, body)
+			}
+			if tc.want == http.StatusForbidden && !strings.Contains(string(body), "You do not have permission") {
+				t.Fatalf("the refusal has no warning: %s", body)
+			}
+		})
+	}
+
+	for _, call := range []struct{ method, path string }{
+		{http.MethodPost, "/api/cards"},
+		{http.MethodGet, "/api/cards/not-a-guid"},
+	} {
+		req, _ := http.NewRequest(call.method, ts.URL+call.path, nil)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != http.StatusForbidden {
+			t.Errorf("%s %s without a code: %d", call.method, call.path, res.StatusCode)
+		}
+	}
+}
+
+func TestPageAndServerShareTheKey(t *testing.T) {
+	js, err := webFS.ReadFile("web/js/api.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(js), `const KEY = "`+apiKey+`"`) {
+		t.Fatal("web/js/api.js and apicode.go have different keys")
+	}
 }
 
 func TestCreateAndView(t *testing.T) {
@@ -176,6 +260,7 @@ func TestTooMuchTextIsNotBlamedOnThePhoto(t *testing.T) {
 			body, ct := form(t, map[string]string{"design": "forest", "lang": "en", "from": "Me", "message": strings.Repeat("x", tc.text)})
 			req := httptest.NewRequest(http.MethodPost, "/api/cards", body)
 			req.Header.Set("Content-Type", ct)
+			req.Header.Set(apiCodeHeader, apiCode(req.Method, req.URL.Path, time.Now()))
 			rec := httptest.NewRecorder()
 			ts.Config.Handler.ServeHTTP(rec, req)
 			if rec.Code != http.StatusRequestEntityTooLarge || !strings.Contains(rec.Body.String(), `"card_too_big"`) {
@@ -195,11 +280,7 @@ func TestUnreadableCardIsNotReportedMissing(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, p := range []string{"/c/", "/p/", "/api/cards/"} {
-		res, err := http.Get(ts.URL + p + id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		res.Body.Close()
+		res := get(t, ts, p+id)
 		if res.StatusCode != http.StatusInternalServerError {
 			t.Errorf("%s: want 500, got %d", p, res.StatusCode)
 		}
@@ -209,7 +290,7 @@ func TestUnreadableCardIsNotReportedMissing(t *testing.T) {
 func TestBadIDsAreNotFound(t *testing.T) {
 	ts, _ := newTestServer(t)
 	for _, p := range []string{"/c/..%2f..%2fetc", "/c/ABC", "/api/cards/not-a-guid", "/p/whatever"} {
-		res, _ := http.Get(ts.URL + p)
+		res := get(t, ts, p)
 		if res.StatusCode != http.StatusNotFound {
 			t.Errorf("%s: %d", p, res.StatusCode)
 		}
