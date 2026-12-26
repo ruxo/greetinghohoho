@@ -1,6 +1,6 @@
 # Greeting: design
 
-A public site where anyone makes a pop-up Christmas card and shares it by link.
+A public site where anyone makes a pop-up greeting card and shares it by link.
 
 ## Domain model
 
@@ -8,7 +8,7 @@ A public site where anyone makes a pop-up Christmas card and shares it by link.
 - **Draft**: what the writer sends: `design`, `lang`, `greeting`, `to`, `message`, `from`, `timeZone`.
 - **Design**: `forest` | `gingerbread` | `tuktuk` | `temple` | `riverfront`.
 - **Lang**: `en` | `th`. Decides the card's printed words (cover, "Dear", "From", date format).
-- **Greeting**: `christmas` | `new-year`. Decides the words on the cover and the lit sign.
+- **Greeting**: `christmas` | `new-year` | `birthday` | `congratulations` | `thank-you` | `songkran`. Decides the words on the cover and the lit sign.
 - **PublicCard**: a card as a friend sees it.
 - **VisitStats**: total views, total visitors, and both per day (Bangkok date).
 

@@ -134,19 +134,14 @@ func (s *Server) handleCardPage(w http.ResponseWriter, r *http.Request) {
 	}
 	pc := c.Public()
 	b := s.baseURL(r)
-	occasion, desc := "Christmas", "Tap to open your card."
+	occasion := greetings[pc.Greeting]
+	title, desc := "A "+occasion.EN+" card from "+pc.From, "Tap to open your card."
 	imageName := string(pc.Design)
-	if pc.Greeting == GreetingNewYear {
-		occasion = "New Year"
-		imageName += "-new-year"
+	if pc.Greeting != GreetingChristmas {
+		imageName += "-" + string(pc.Greeting)
 	}
-	title := "A " + occasion + " card from " + pc.From
 	if pc.Lang == LangTH {
-		occasion = "คริสต์มาส"
-		if pc.Greeting == GreetingNewYear {
-			occasion = "ปีใหม่"
-		}
-		title, desc = "การ์ด"+occasion+"จาก "+pc.From, "แตะเพื่อเปิดการ์ดของคุณ"
+		title, desc = "การ์ด"+occasion.TH+"จาก "+pc.From, "แตะเพื่อเปิดการ์ดของคุณ"
 		imageName += "-th"
 	}
 	w.Header().Set("Cache-Control", "no-cache")

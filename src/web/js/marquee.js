@@ -256,13 +256,17 @@
     }
     ctx.font = lang === "th" ? '600 17px Mali, sans-serif' : 'italic 23px Georgia, serif';
     ctx.fillText(text.lead, width / 2, lanna ? 36 : 37, 224);
-    ctx.font = lang === "th" ? '600 30px Mali, sans-serif' : 'bold 34px Georgia, serif';
+    const mainFont = (size) => lang === "th" ? `600 ${size}px Mali, sans-serif` : `bold ${size}px Georgia, serif`;
+    const size = lang === "th" ? 30 : 34;
     const baseline = riverfront ? 62 : lanna ? 64 : 66;
-    const room = riverfront ? 188 : lanna ? 196 : 244;
+    const room = riverfront ? 180 : lanna ? 190 : 228;
+    ctx.font = mainFont(size);
+    const wide = ctx.measureText(text.main).width;
+    if (wide > room) ctx.font = mainFont(size * room / wide); // a long word gets smaller, not squashed
     ctx.fillStyle = "#34190f";
-    ctx.fillText(text.main, width / 2 + 1, baseline + 2, room);
+    ctx.fillText(text.main, width / 2 + 1, baseline + 2);
     ctx.fillStyle = "#fff1ce";
-    ctx.fillText(text.main, width / 2, baseline, room);
+    ctx.fillText(text.main, width / 2, baseline);
     return canvas;
   }
 

@@ -51,9 +51,28 @@ func (l Lang) Valid() bool { return l == LangEN || l == LangTH }
 type Greeting string
 
 const (
-	GreetingChristmas Greeting = "christmas"
-	GreetingNewYear   Greeting = "new-year"
+	GreetingChristmas       Greeting = "christmas"
+	GreetingNewYear         Greeting = "new-year"
+	GreetingBirthday        Greeting = "birthday"
+	GreetingCongratulations Greeting = "congratulations"
+	GreetingThankYou        Greeting = "thank-you"
+	GreetingSongkran        Greeting = "songkran"
 )
+
+// greetings holds every known greeting with the words that name its card in a share preview.
+var greetings = map[Greeting]struct{ EN, TH string }{
+	GreetingChristmas:       {"Christmas", "คริสต์มาส"},
+	GreetingNewYear:         {"New Year", "ปีใหม่"},
+	GreetingBirthday:        {"birthday", "วันเกิด"},
+	GreetingCongratulations: {"congratulations", "แสดงความยินดี"},
+	GreetingThankYou:        {"thank-you", "ขอบคุณ"},
+	GreetingSongkran:        {"Songkran", "สงกรานต์"},
+}
+
+func (g Greeting) Valid() bool {
+	_, ok := greetings[g]
+	return ok
+}
 
 func (g Greeting) orChristmas() Greeting {
 	if g == "" {
@@ -147,7 +166,7 @@ func (d Draft) Normalize() (Draft, error) {
 	if !out.Lang.Valid() {
 		bad["lang"] = "must be en or th"
 	}
-	if out.Greeting != GreetingChristmas && out.Greeting != GreetingNewYear {
+	if !out.Greeting.Valid() {
 		bad["greeting"] = "unknown greeting"
 	}
 	if out.Message == "" {

@@ -1,6 +1,6 @@
-# Greeting: pop-up Christmas cards
+# Greeting: pop-up greeting cards
 
-A small public site where anyone can make a 3D pop-up Christmas card, in English or Thai, and send a friend its own link. No sign-in.
+A small public site where anyone can make a 3D pop-up card for Christmas, New Year, a birthday, congratulations, a thank-you or Songkran, in English or Thai, and send a friend its own link. No sign-in.
 
 ## Run it with Docker or Podman
 

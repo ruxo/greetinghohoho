@@ -59,7 +59,7 @@ type created struct {
 
 func TestCardShareImages(t *testing.T) {
 	ts, _ := newTestServer(t)
-	for _, greeting := range []Greeting{GreetingChristmas, GreetingNewYear} {
+	for greeting, occasion := range greetings {
 		for _, design := range designs {
 			for _, lang := range []Lang{LangEN, LangTH} {
 				t.Run(string(greeting)+"/"+string(design)+"/"+string(lang), func(t *testing.T) {
@@ -69,12 +69,13 @@ func TestCardShareImages(t *testing.T) {
 					if code != http.StatusCreated || c.Card.Greeting != greeting {
 						t.Fatalf("create: status %d, greeting %q", code, c.Card.Greeting)
 					}
-					name := string(design)
-					if greeting == GreetingNewYear {
-						name += "-new-year"
+					name, title := string(design), "A "+occasion.EN+" card from A friend"
+					if greeting != GreetingChristmas {
+						name += "-" + string(greeting)
 					}
 					if lang == LangTH {
 						name += "-th"
+						title = "การ์ด" + occasion.TH + "จาก A friend"
 					}
 					imagePath := "/og/" + name + ".jpg" + shareImageVersion
 					page, err := http.Get(ts.URL + "/c/" + c.Card.ID)
@@ -89,6 +90,9 @@ func TestCardShareImages(t *testing.T) {
 					want := `property="og:image" content="https://greeting.example` + imagePath + `"`
 					if page.StatusCode != http.StatusOK || !strings.Contains(string(body), want) {
 						t.Fatalf("card page needs the share image %s", imagePath)
+					}
+					if !strings.Contains(string(body), "<title>"+title+"</title>") {
+						t.Errorf("card page needs the title %q", title)
 					}
 					image, err := http.Get(ts.URL + imagePath)
 					if err != nil {
