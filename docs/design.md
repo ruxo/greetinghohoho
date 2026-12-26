@@ -45,7 +45,7 @@ Every `/api/` call needs a code in the `X-Greeting-Code` header, so that only th
 
 - The code is `<time>.<hash>`: the time in Unix seconds, and the HMAC-SHA-256 in hex of the method, the path and that time, one per line.
 - The page and the server hold the same fixed key (`src/web/js/api.js` and `src/apicode.go`). The key is readable in the page, so it is not a secret; a warning beside it says that using it outside the website is not allowed.
-- A code lasts 15 seconds by the server's clock. The page takes the server's time from the `Date` header of each answer, and sends a refused call once more with the corrected time.
+- A code lasts 1 minute by the server's clock. The page takes the server's time from the `Date` header of each answer, and sends a refused call once more with the corrected time.
 - A call without a valid code gets 403 `not_allowed`, with the same warning in `message`. A refused call's body is read and thrown away.
-- The live site's nginx passes a call on only when its whole body has arrived, so the time a photo takes to upload counts towards the 15 seconds.
+- The live site's nginx passes a call on only when its whole body has arrived, so the time a photo takes to upload counts towards that minute.
 - Pages, card links, photos, `/stats` and `/healthz` need no code.

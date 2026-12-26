@@ -17,7 +17,7 @@ const apiKey = "k7Qm2vXr9TzL4wHc8NpB3sYd6GfJ1eUa"
 
 const (
 	apiCodeHeader = "X-Greeting-Code"
-	apiCodeLife   = 15 * time.Second
+	apiCodeLife   = time.Minute // includes the time a photo takes to upload
 	// The page follows the server's clock to about a second, so a code can arrive slightly early.
 	apiCodeEarly = 5 * time.Second
 )

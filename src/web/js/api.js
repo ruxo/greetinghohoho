@@ -13,7 +13,7 @@
    */
   const KEY = "k7Qm2vXr9TzL4wHc8NpB3sYd6GfJ1eUa";
 
-  // How far the visitor's clock is from the server's, in ms. A code lasts 15 seconds by the server's clock.
+  // How far the visitor's clock is from the server's, in ms. A code lasts 1 minute by the server's clock.
   let clockGap = 0;
 
   async function send(path, options) {
