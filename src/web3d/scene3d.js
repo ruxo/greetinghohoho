@@ -1,6 +1,6 @@
 /* The pop-up card in real 3D (Three.js).
  *
- * Every piece of the card is painted from the design's SVG onto canvases:
+ * Every piece of the card is painted from the design's SVG onto canvases (svgcanvas.js):
  *  - art:      the colours you see
  *  - finish:   R = relief, G = roughness, B = metalness (gold foil is metal, paper is not)
  *  - rainbow:  where the thin-film rainbow sheen goes (mosaic, ornaments, candy)
@@ -17,13 +17,14 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { drawSvg } from "./svgcanvas.js";
 
 const G = (window.Greeting = window.Greeting || {});
 const PX = 2;          // canvas pixels per card pixel
 const U = 0.01;        // world units per card pixel
 const T = 0.03;        // paper thickness
 const FLOOR_Y = T + 0.0006;
-const COVER_HINGE_Y = T + 0.075;
+const SIGN_ROOM = 0.075; // between the floor and the back wall's hinge, for the sign and its lights
 const PAPER = "#fdf8ee";
 
 // Which colours in each design get which finish. Foil is glittery; polished is smooth gold
@@ -49,12 +50,13 @@ const still = () => window.matchMedia && window.matchMedia("(prefers-reduced-mot
 const norm = (c) => (c || "").trim().toLowerCase();
 
 // ---------- painting the SVGs ----------
-const parser = new DOMParser(), ser = new XMLSerializer();
+const parser = new DOMParser();
+const parse = (svgText) => parser.parseFromString(svgText, "image/svg+xml").documentElement;
 
 /* Repaint an SVG: map(colour) gives the new colour for a shape, or null to paint it `rest`.
  * Shapes are never dropped, so whatever is in front still covers what is behind. */
 function recolor(svgText, map, rest, keepOpacity) {
-  const root = parser.parseFromString(svgText, "image/svg+xml").documentElement;
+  const root = parse(svgText);
   root.querySelectorAll("defs, image").forEach((d) => d.remove());
   let hits = 0;
   root.querySelectorAll("*").forEach((el) => {
@@ -71,69 +73,44 @@ function recolor(svgText, map, rest, keepOpacity) {
     }
     if (!keepOpacity) el.removeAttribute("opacity");
   });
-  return { svg: ser.serializeToString(root), hits };
+  return { root, hits };
 }
 
-function paint(svgText, w, h, scale = PX) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => {
-      const c = document.createElement("canvas");
-      c.width = Math.round(w * scale); c.height = Math.round(h * scale);
-      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-      resolve(c);
-    };
-    img.onerror = () => reject(new Error("svg paint failed"));
-    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgText);
-  });
+function paint(root, w, h, scale = PX, images = new Map()) {
+  const c = document.createElement("canvas");
+  c.width = Math.round(w * scale); c.height = Math.round(h * scale);
+  drawSvg(root, c, images);
+  return c;
 }
 
-const embeddedImages = new Map();
+const artImages = new Map(); // url -> the loaded picture (promise), or null when it is unavailable
 
-async function inlineArtImages(svgText) {
-  if (!svgText.includes("<image")) return svgText;
-  const root = parser.parseFromString(svgText, "image/svg+xml").documentElement;
-  await Promise.all(Array.from(root.querySelectorAll("image"), async (image) => {
-    const url = image.getAttribute("href");
-    if (!url || url.startsWith("data:")) return;
-    // SVGs drawn to a canvas cannot load subresources. Inline the same asset
-    // that the live SVG uses in the design picker and CSS renderer.
-    if (!embeddedImages.has(url)) {
-      const data = fetch(url).then((res) => {
-        if (!res.ok) throw new Error("art image unavailable: " + res.status);
-        return res.blob();
-      }).then((blob) => new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = () => reject(reader.error);
-        reader.readAsDataURL(blob);
-      }));
-      embeddedImages.set(url, data);
-    }
-    try {
-      image.setAttribute("href", await embeddedImages.get(url));
-    } catch (_) {
-      embeddedImages.delete(url);
-      image.remove(); // The SVG keeps its base color while the texture is unavailable.
-    }
-  }));
-  return ser.serializeToString(root);
+/* The pictures an SVG uses, by href. Without a picture, the art keeps its base colour there. */
+async function loadArtImages(root) {
+  const urls = new Set(Array.from(root.querySelectorAll("image"), (image) => image.getAttribute("href")));
+  return new Map(await Promise.all(Array.from(urls, async (url) => {
+    if (!artImages.has(url)) artImages.set(url, loadImage(url));
+    const img = await artImages.get(url);
+    if (!img) artImages.delete(url); // the next painting tries again
+    return [url, img];
+  })));
 }
 
 /* The canvases for one piece of art. `gold` is white where the finish is polished gold. */
 async function paintSet(svgText, w, h, spec, scale) {
   const [foil, polished, holo, glow] = [spec.foil, spec.polished || [], spec.holo, spec.glow].map((list) => new Set(list.map(norm)));
-  const fin = recolor(svgText, (c) => (foil.has(c) ? FIN_FOIL : polished.has(c) ? FIN_POLISHED : holo.has(c) ? FIN_HOLO : null), FIN_PAPER).svg;
+  const fin = recolor(svgText, (c) => (foil.has(c) ? FIN_FOIL : polished.has(c) ? FIN_POLISHED : holo.has(c) ? FIN_HOLO : null), FIN_PAPER).root;
   const iri = recolor(svgText, (c) => (holo.has(c) ? "#fff" : null), "#000");
   const emi = recolor(svgText, (c) => (glow.has(c) ? c : null), "#000", true);
   const gold = recolor(svgText, (c) => (polished.has(c) ? "#fff" : null), "#000");
-  const [art, finC, iriC, emiC, goldC] = await Promise.all([
-    inlineArtImages(svgText).then((art) => paint(art, w, h, scale)), paint(fin, w, h, scale),
-    iri.hits ? paint(iri.svg, w, h, scale) : null,
-    emi.hits ? paint(emi.svg, w, h, scale) : null,
-    gold.hits ? paint(gold.svg, w, h, scale) : null,
-  ]);
-  return { art, fin: finC, iri: iriC, emi: emiC, gold: goldC };
+  const art = parse(svgText), images = await loadArtImages(art);
+  return {
+    art: paint(art, w, h, scale, images),
+    fin: paint(fin, w, h, scale),
+    iri: iri.hits ? paint(iri.root, w, h, scale) : null,
+    emi: emi.hits ? paint(emi.root, w, h, scale) : null,
+    gold: gold.hits ? paint(gold.root, w, h, scale) : null,
+  };
 }
 
 function tex(canvas, srgb, renderer) {
@@ -721,7 +698,7 @@ function webglOK() {
 }
 
 function create(host, options) {
-  const opt = Object.assign({ interactive: true, onToggle: null, onOpened: null, onNote: null }, options);
+  const opt = Object.assign({ interactive: true, onToggle: null, onNote: null }, options);
   const W = G.designs.W, H = G.designs.H;
   const cutoutDepth = G.scene.cutoutThickness * U;
   host.classList.add("stage", "stage3d");
@@ -857,7 +834,6 @@ function create(host, options) {
 
       // back panel on its hinge
       const backPivot = new THREE.Group();
-      backPivot.position.y = COVER_HINGE_Y;
       group.add(backPivot);
       const panel = new THREE.Mesh(new THREE.BoxGeometry(W * U, H * U, T), edge);
       panel.position.set(0, (H * U) / 2, -T / 2);
@@ -894,6 +870,28 @@ function create(host, options) {
       cover.rotation.x = Math.PI; // faces out of the back, drawn upside down so it reads right when shut
       cover.position.set(0, (H * U) / 2, -T - 0.0006);
       backPivot.add(cover);
+
+      // The spine closes the step from the table up to the hinge. It is one unit high and apply() stretches
+      // it; its faces mirror the strip of artwork that meets them at the hinge.
+      const spine = new THREE.Group();
+      const spineBox = new THREE.BoxGeometry(W * U, 1, T);
+      for (let i = 8; i < 12; i++) spineBox.attributes.uv.setY(i, 1 - spineBox.attributes.uv.getY(i) / H); // the top, seen behind a shut lid
+      const spineCore = new THREE.Mesh(spineBox, [edge, edge, coverMat, edge, edge, edge]);
+      spineCore.position.set(0, 0.5, -T / 2);
+      spineCore.castShadow = true; spineCore.receiveShadow = true;
+      spine.add(spineCore);
+      const strip = (T + SIGN_ROOM) / (H * U);
+      for (const [mat, z, turn, artAt] of [[inside.material, 0.0006, 0, (v) => strip * (1 - v)], [coverMat, -T - 0.0006, Math.PI, (v) => 1 - strip * v]]) {
+        const face = new THREE.Mesh(new THREE.PlaneGeometry(W * U, 1), mat);
+        const uv = face.geometry.attributes.uv;
+        for (let i = 0; i < uv.count; i++) uv.setY(i, artAt(uv.getY(i)));
+        face.rotation.x = turn;
+        face.position.set(0, 0.5, z);
+        face.receiveShadow = true;
+        spine.add(face);
+      }
+      group.add(spine);
+
       // the note with the message
       const noteMat = new THREE.MeshStandardMaterial({ color: "#ddd6c8", roughness: 0.9, metalness: 0, normalMap: grainNormal(), normalScale: new THREE.Vector2(0.25, 0.25) });
       const note = new THREE.Mesh(new THREE.BoxGeometry(NOTE.w * U, NOTE.h * U, 0.004), [edge, edge, edge, edge, noteMat, edge]);
@@ -903,7 +901,7 @@ function create(host, options) {
 
       // The card shows as soon as its panels are ready; the standing pieces join as each is cut.
       const layers = [];
-      const built = { id, design, group, backPivot, coverSet, coverMat, note, noteMat, signFace, signShadow, signBulbs, layers };
+      const built = { id, design, group, backPivot, spine, coverSet, coverMat, note, noteMat, signFace, signShadow, signBulbs, layers };
       signFace.visible = false;
       if (design.fireworks) {
         backPivot.add(fireworks(design.fireworks, W, H, fire));
@@ -915,6 +913,7 @@ function create(host, options) {
         // standing pieces
         for (let i = 0; i < design.layers.length; i++) {
           const L = design.layers[i];
+          await new Promise((next) => setTimeout(next)); // lets the page draw a frame between two pieces
           const set = await paintSet(L.svg, L.w, L.h, spec);
           const shapes = cutShapes(set.art, L.w, L.h);
           if (!shapes.length) continue;
@@ -1041,10 +1040,11 @@ function create(host, options) {
     if (!active) return;
     const fold = G.scene.foldCard(active.design.layers, p);
     active.backPivot.rotation.x = THREE.MathUtils.degToRad(fold.coverAngle);
-    active.backPivot.position.y = COVER_HINGE_Y + fold.coverLift * U;
+    active.backPivot.position.y = active.spine.scale.y = T + SIGN_ROOM * fold.press + fold.coverLift * U;
     const lift = sign.liftFor(active.id, p), signY = H - sign.top - sign.height / 2;
     // Seen from above, a lifted sign slides down over the note: raise it a little to make up.
-    active.signFace.position.set(0, (signY + lift * 0.25) * U, 0.031 + lift * U);
+    active.signFace.position.set(0, (signY + lift * 0.25) * U, 0.031 * fold.press + lift * U);
+    active.signFace.scale.z = fold.press;
     if (active.signShadow) {
       active.signShadow.visible = lift > 0.5 && active.signFace.visible;
       active.signShadow.material.opacity = 0.62 * Math.min(1, lift / 12);
@@ -1055,6 +1055,7 @@ function create(host, options) {
       L.pivot.rotation.x = THREE.MathUtils.degToRad(angle);
       L.pivot.position.y = FLOOR_Y + height * U;
       L.pivot.position.z = depth * U;
+      L.pivot.scale.z = fold.press;
     }
     host.classList.toggle("is-open", p > 0.5);
   }
@@ -1068,10 +1069,7 @@ function create(host, options) {
     if (state.t0) {
       const t = clamp((now - state.t0) / state.dur, 0, 1);
       state.p = state.from + (state.to - state.from) * t;
-      if (t >= 1) {
-        state.t0 = 0;
-        if (state.to === 1 && opt.onOpened) opt.onOpened();
-      }
+      if (t >= 1) state.t0 = 0;
     }
     time.value = now / 1000;
     if (!still()) fire.uFire.value = time.value;

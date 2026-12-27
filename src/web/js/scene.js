@@ -20,21 +20,25 @@
 
   // Stack the thin cutouts with the rear pieces above the front pieces as the
   // card closes. The lid rises with the stack, leaving room for its lights.
+  // Over the last degrees, as the lid hides them, everything inside is pressed to a tenth of
+  // its thickness: that is how the lid shuts tight however many pieces a design has.
   // Start the staggered sway later in the motion, when the pieces have separated.
   function foldCard(pieces, p) {
     const coverAngle = 90 * (1 - ease(p));
     const stack = Math.sin(coverAngle * Math.PI / 180);
+    const press = Math.min(1, 0.1 + 3.6 * Math.cos(coverAngle * Math.PI / 180));
     const last = pieces.length - 1;
     const swaySpacing = 0.23 / Math.max(1, last);
     return {
       coverAngle,
-      coverLift: (last * cutoutSpacing + cutoutThickness + 0.35) * stack,
+      press,
+      coverLift: ((last * cutoutSpacing + cutoutThickness) * press + 0.35) * stack,
       pieces: pieces.map((piece, i) => {
         const sway = clamp((p - (0.5 + i * swaySpacing)) / 0.24, 0, 1);
         return {
           angle: coverAngle - 6 * Math.sin(Math.PI * sway) ** 2,
           depth: Math.min(piece.d, H - 2 - piece.h * stack),
-          height: cutoutThickness / 2 + (last - i) * cutoutSpacing * stack,
+          height: (cutoutThickness / 2 + (last - i) * cutoutSpacing * stack) * press,
         };
       }),
     };
@@ -155,7 +159,7 @@
   }
 
   function createFlat(host, options) {
-    const opt = Object.assign({ interactive: true, onToggle: null, onOpened: null, onNote: null, compact: false }, options);
+    const opt = Object.assign({ interactive: true, onToggle: null, onNote: null, compact: false }, options);
     host.classList.remove("stage3d");
     host.classList.add("stage");
     if (opt.compact) host.classList.add("compact");
@@ -329,10 +333,7 @@
       if (state.t0) {
         const t = clamp((now - state.t0) / state.dur, 0, 1);
         state.p = state.from + (state.to - state.from) * t;
-        if (t >= 1) {
-          state.t0 = 0;
-          if (state.to === 1 && opt.onOpened) opt.onOpened();
-        }
+        if (t >= 1) state.t0 = 0;
       }
       apply();
       state.raf = requestAnimationFrame(frame);
