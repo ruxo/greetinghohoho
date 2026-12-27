@@ -40,6 +40,7 @@ const FINISH = {
   "chiangmai-real": { foil: ["#e3b04b"], polished: ["#e6b04a"], holo: [], glow: ["#ffbe62"] },
   "mountain-road": { foil: ["#f0c14b"], holo: [], glow: [] },
   ayutthaya: { foil: ["#f0c56c"], holo: [], glow: ["#ffd08a"] },
+  sathorn: { foil: ["#f2b872"], holo: [], glow: ["#ffc46b"] },
 };
 // Polished stays under half metal, which also keeps it out of the glitter in paperMaterial.
 const FIN_PAPER = "rgb(110,235,0)", FIN_FOIL = "rgb(190,80,255)", FIN_POLISHED = "rgb(110,95,105)", FIN_HOLO = "rgb(150,40,140)";

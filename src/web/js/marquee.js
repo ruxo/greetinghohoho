@@ -11,6 +11,7 @@
     "chiangmai-real": ["#6b2036", "#38101f"],
     "mountain-road": ["#14704a", "#083f2c"],
     ayutthaya: ["#1f3f86", "#0d1b48"],
+    sathorn: ["#7a4560", "#37203c"],
   };
 
   // The designs of the old royal cities share the Lanna sign.
