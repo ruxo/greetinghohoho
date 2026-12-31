@@ -274,8 +274,8 @@ func (s *Server) readForm(w http.ResponseWriter, r *http.Request) (Draft, []byte
 	}
 	d, err := Draft{
 		Design: Design(r.FormValue("design")), Lang: Lang(r.FormValue("lang")),
-		Greeting: Greeting(r.FormValue("greeting")),
-		To:       r.FormValue("to"), Message: r.FormValue("message"), From: r.FormValue("from"),
+		Greeting: Greeting(r.FormValue("greeting")), Year: Year(r.FormValue("year")),
+		To: r.FormValue("to"), Message: r.FormValue("message"), From: r.FormValue("from"),
 		TimeZone: r.FormValue("timeZone"),
 	}.Normalize()
 	if err != nil {

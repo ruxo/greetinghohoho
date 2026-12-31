@@ -219,7 +219,7 @@
 
   function paint(canvas, design, card) {
     const { lang, greeting } = card;
-    const text = G.i18n.greetingText(lang, greeting);
+    const text = G.i18n.greetingText(card);
     canvas.width = width * 3;
     canvas.height = height * 3;
     const ctx = canvas.getContext("2d");

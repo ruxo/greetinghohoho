@@ -211,13 +211,16 @@
       const coverText = el("div", "cover-text", outside);
       coverText.lang = lang;
       coverText.style.color = design.coverInk;
-      const ct = el("div", "cover-title", coverText);
-      const greeting = G.i18n.greetingText(lang, cardData.greeting);
+      const rise = cardData.year ? design.yearRise || 0 : 0;
+      if (rise) coverText.style.top = 170 - rise + "px";
+      const ct = el("div", "cover-title" + (cardData.year ? " with-year" : ""), coverText);
+      const greeting = G.i18n.greetingText({ ...cardData, lang });
       setText(ct, greeting.title, lang);
       const cy = el("div", "cover-sub", coverText);
       setText(cy, greeting.subtitle, lang);
       if (cardData.to) {
         const cf = el("div", "cover-for", coverText);
+        if (rise) cf.style.marginTop = 10 + rise + "px"; // the friend's name keeps its place
         setText(cf, G.i18n.t(lang, "coverFor", { to: cardData.to }), lang);
       }
 

@@ -166,7 +166,7 @@
     return {
       id: "riverfront",
       palette: { ink: "#20324b" },
-      thumbnail, backdrop, floor: river(prefix), cover, coverInk: "#fff0c9",
+      thumbnail, backdrop, floor: river(prefix), cover, coverInk: "#fff0c9", yearRise: 124,
       layers: [
         { x: 260, d: 34, w: 520, h: 92, svg: svg(520, 92, cut(distant + `<path d="M0 84H520V92H0Z" fill="#233345"/><path d="M0 86H520" stroke="${gold}" opacity=".65"/>`)) },
         { x: 133, d: 88, w: 188, h: 230, svg: svg(188, 230, cut(towers + `<path d="M10 219H183V230H10Z" fill="#293348"/><path d="M13 223H179" stroke="${gold}"/>`)) },

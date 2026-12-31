@@ -8,6 +8,8 @@
  *    from the spine, x = its centre, w/h = its size, all in card pixels.
  *  - note (optional): { x, w }, where the note with the message sits across the back wall,
  *    for a design with a piece that would stand in front of the usual place.
+ *  - yearRise (optional): how far the cover's title moves up on a card with a year, for a cover
+ *    with art at its sides that the wider title would run into.
  */
 (function (G) {
   "use strict";

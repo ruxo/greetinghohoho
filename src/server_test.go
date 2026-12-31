@@ -251,6 +251,35 @@ func TestCreateNeedsMessageAndName(t *testing.T) {
 	}
 }
 
+func TestYear(t *testing.T) {
+	ts, _ := newTestServer(t)
+	for typed, want := range map[string]struct {
+		code int
+		year Year
+	}{
+		"":       {http.StatusCreated, ""},
+		" 2027 ": {http.StatusCreated, "2027"},
+		"2570":   {http.StatusCreated, "2570"},
+		"27":     {http.StatusBadRequest, ""},
+		"20277":  {http.StatusBadRequest, ""},
+		"soon":   {http.StatusBadRequest, ""},
+	} {
+		t.Run(typed, func(t *testing.T) {
+			c, code := create(t, ts, map[string]string{"design": "forest", "lang": "en", "greeting": "new-year", "year": typed, "message": "x", "from": "y"})
+			if code != want.code || c.Card.Year != want.year {
+				t.Fatalf("create: status %d, year %q", code, c.Card.Year)
+			}
+			if code != http.StatusCreated {
+				return
+			}
+			var saved PublicCard
+			if err := json.NewDecoder(get(t, ts, "/api/cards/"+c.Card.ID).Body).Decode(&saved); err != nil || saved.Year != want.year {
+				t.Fatalf("saved year %q: %v", saved.Year, err)
+			}
+		})
+	}
+}
+
 func TestTooMuchTextIsNotBlamedOnThePhoto(t *testing.T) {
 	for name, tc := range map[string]struct {
 		maxPhoto int64

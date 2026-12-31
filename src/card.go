@@ -83,11 +83,30 @@ func (g Greeting) orChristmas() Greeting {
 	return g
 }
 
+// Year is the year printed after the greeting: four digits shown exactly as typed, or empty for none.
+type Year string
+
+func (y Year) Valid() bool {
+	if y == "" {
+		return true
+	}
+	if len(y) != 4 {
+		return false
+	}
+	for _, r := range y {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 // Draft is what the maker sends: everything about a card except its identity.
 type Draft struct {
 	Design   Design   `json:"design"`
 	Lang     Lang     `json:"lang"`
 	Greeting Greeting `json:"greeting"`
+	Year     Year     `json:"year"`
 	To       string   `json:"to"`
 	Message  string   `json:"message"`
 	From     string   `json:"from"`
@@ -102,6 +121,7 @@ type Card struct {
 	Design    Design    `json:"design"`
 	Lang      Lang      `json:"lang"`
 	Greeting  Greeting  `json:"greeting"`
+	Year      Year      `json:"year,omitempty"`
 	To        string    `json:"to"`
 	Message   string    `json:"message"`
 	From      string    `json:"from"`
@@ -116,6 +136,7 @@ type PublicCard struct {
 	Design    Design    `json:"design"`
 	Lang      Lang      `json:"lang"`
 	Greeting  Greeting  `json:"greeting"`
+	Year      Year      `json:"year,omitempty"`
 	To        string    `json:"to"`
 	Message   string    `json:"message"`
 	From      string    `json:"from"`
@@ -125,7 +146,7 @@ type PublicCard struct {
 }
 
 func (c Card) Public() PublicCard {
-	p := PublicCard{ID: c.ID, Design: c.Design, Lang: c.Lang, Greeting: c.Greeting.orChristmas(), To: c.To, Message: c.Message, From: c.From,
+	p := PublicCard{ID: c.ID, Design: c.Design, Lang: c.Lang, Greeting: c.Greeting.orChristmas(), Year: c.Year, To: c.To, Message: c.Message, From: c.From,
 		WrittenAt: c.WrittenAt, TimeZone: c.TimeZone}
 	if c.Photo != "" {
 		p.PhotoURL = "/p/" + c.ID
@@ -150,6 +171,7 @@ func (d Draft) Normalize() (Draft, error) {
 		Design:   Design(strings.TrimSpace(string(d.Design))),
 		Lang:     Lang(strings.TrimSpace(string(d.Lang))),
 		Greeting: Greeting(strings.TrimSpace(string(d.Greeting))).orChristmas(),
+		Year:     Year(strings.TrimSpace(string(d.Year))),
 		To:       cleanLine(d.To),
 		Message:  cleanText(d.Message),
 		From:     cleanLine(d.From),
@@ -170,6 +192,9 @@ func (d Draft) Normalize() (Draft, error) {
 	}
 	if !out.Greeting.Valid() {
 		bad["greeting"] = "unknown greeting"
+	}
+	if !out.Year.Valid() {
+		bad["year"] = "must be 4 digits"
 	}
 	if out.Message == "" {
 		bad["message"] = "required"
@@ -237,7 +262,7 @@ func NewCard(d Draft, now time.Time) (Card, error) {
 		return Card{}, err
 	}
 	return Card{
-		ID: id, Design: d.Design, Lang: d.Lang, Greeting: d.Greeting, To: d.To, Message: d.Message, From: d.From,
+		ID: id, Design: d.Design, Lang: d.Lang, Greeting: d.Greeting, Year: d.Year, To: d.To, Message: d.Message, From: d.From,
 		TimeZone: d.TimeZone, WrittenAt: now.UTC(),
 	}, nil
 }

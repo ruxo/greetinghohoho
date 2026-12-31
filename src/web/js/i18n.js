@@ -19,6 +19,7 @@
       d_ayutthaya: "Ayutthaya",
       d_sathorn: "Sathorn",
       d_seaside: "Seaside",
+      year: "Year (optional)",
       cardLang: "Card language",
       to: "To",
       toHint: "Your friend's name (optional)",
@@ -42,6 +43,7 @@
       view: "View card",
       another: "Make another card",
       err_required: "Please fill this in.",
+      err_year: "Please use 4 digits, or leave it empty.",
       err_card_too_big: "This card is too big. Please shorten the message or use a smaller photo.",
       err_photo_too_big: "The photo is too big.",
       err_photo_type: "Please use a JPEG, PNG or WebP photo.",
@@ -97,6 +99,7 @@
       d_ayutthaya: "อยุธยา",
       d_sathorn: "สาทร",
       d_seaside: "ริมทะเล",
+      year: "ปี (ไม่ใส่ก็ได้)",
       cardLang: "ภาษาบนการ์ด",
       to: "ถึง",
       toHint: "ชื่อเพื่อน (ไม่ใส่ก็ได้)",
@@ -120,6 +123,7 @@
       view: "ดูการ์ด",
       another: "ทำการ์ดใบใหม่",
       err_required: "กรุณากรอกช่องนี้",
+      err_year: "ใส่เป็นตัวเลข 4 หลัก หรือเว้นว่างไว้",
       err_card_too_big: "การ์ดใบนี้ใหญ่เกินไป ลองย่อข้อความหรือใช้รูปที่เล็กลง",
       err_photo_too_big: "รูปใหญ่เกินไป",
       err_photo_type: "ใช้รูป JPEG, PNG หรือ WebP นะ",
@@ -165,9 +169,11 @@
     return s;
   }
 
-  function greetingText(lang, greeting) {
+  /* The words of a card's greeting; its year, when it has one, follows the title and the sign's main line. */
+  function greetingText({ lang, greeting, year }) {
     const key = (greeting || "christmas").replace(/-(.)/g, (_, c) => c.toUpperCase()); // new-year → newYear
-    return { title: t(lang, key + "Title"), subtitle: t(lang, key + "Wish"), lead: t(lang, key + "Lead"), main: t(lang, key + "Main") };
+    const after = year ? " " + year : "";
+    return { title: t(lang, key + "Title") + after, subtitle: t(lang, key + "Wish"), lead: t(lang, key + "Lead"), main: t(lang, key + "Main") + after };
   }
 
   function uiLang() {

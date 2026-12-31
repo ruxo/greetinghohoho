@@ -646,15 +646,17 @@ async function drawNote(card, design, photo) {
 function drawCover(base, finBase, card, design) {
   const lang = card.lang === "th" ? "th" : "en";
   const t = G.i18n.t;
-  const greeting = G.i18n.greetingText(lang, card.greeting);
+  const greeting = G.i18n.greetingText({ ...card, lang });
+  const titleSize = card.year ? (lang === "th" ? 32 : 36) : (lang === "th" ? 34 : 40); // as in app.css
+  const rise = card.year ? design.yearRise || 0 : 0;
   const art = document.createElement("canvas"), fin = document.createElement("canvas");
   art.width = fin.width = base.width; art.height = fin.height = base.height;
   const a = art.getContext("2d"), f = fin.getContext("2d");
   a.drawImage(base, 0, 0); f.drawImage(finBase, 0, 0);
   const cx = art.width / 2, k = PX;
   const lines = [
-    { text: greeting.title, size: (lang === "th" ? 34 : 40) * k, weight: 600, y: 210 * k, foil: true },
-    { text: greeting.subtitle, size: 19 * k, weight: 400, y: 246 * k },
+    { text: greeting.title, size: titleSize * k, weight: 600, y: (210 - rise) * k, foil: true },
+    { text: greeting.subtitle, size: 19 * k, weight: 400, y: (246 - rise) * k },
   ];
   if (card.to) lines.push({ text: t(lang, "coverFor", { to: card.to }), size: 18 * k, weight: 400, y: 290 * k, rule: true });
   for (const L of lines) {
@@ -963,7 +965,7 @@ function create(host, options) {
     await fontsReady();
     const photo = await loadImage(card.photoUrl);
     if (token !== state.token) return;
-    const signKey = card.lang + "/" + (card.greeting || "christmas");
+    const signKey = [card.lang, card.greeting || "christmas", card.year || ""].join("/");
     if (built.signKey !== signKey) {
       const mat = built.signFace.material;
       const art = G.marquee.paint(document.createElement("canvas"), built.id, card);

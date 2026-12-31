@@ -24,13 +24,34 @@
   toggleBtn.addEventListener("click", () => scene.toggle());
   $("reset-view").addEventListener("click", () => scene.resetView());
   const greetingField = $("card-greeting");
-  greetingField.addEventListener("change", () => refreshPreview(true));
+  greetingField.addEventListener("change", () => { suggestYear(); refreshPreview(true); });
+  const chosenGreeting = () => greetingField.querySelector(":checked").value;
+
+  // ---------- year ----------
+  const yearField = $("year");
+  const isYear = (s) => /^(\d{4})?$/.test(s);
+  /* The year this greeting is for. New Year and Songkran cards made late in the year are for the next one. */
+  function yearFor(greeting) {
+    const now = new Date();
+    const next = now.getMonth() >= 9 && (greeting === "new-year" || greeting === "songkran");
+    return String(now.getFullYear() + (next ? 1 : 0));
+  }
+  let suggested = yearFor(chosenGreeting());
+  yearField.value = suggested;
+  /* Follow the greeting until the writer types a year or clears it. */
+  function suggestYear() {
+    const mine = yearField.value === suggested;
+    suggested = yearFor(chosenGreeting());
+    if (mine) yearField.value = suggested;
+  }
+  yearField.addEventListener("input", () => { clearErr("year"); refreshPreview(false); });
 
   function draft() {
     return {
       design: state.design,
       lang: state.lang,
-      greeting: greetingField.querySelector(":checked").value,
+      greeting: chosenGreeting(),
+      year: yearField.value.trim(),
       to: $("to").value.trim(),
       message: $("message").value.trim(),
       from: $("from").value.trim(),
@@ -43,6 +64,7 @@
     const d = draft();
     if (!d.message) d.message = t(d.lang, "messageHint") + "…";
     if (!d.from) d.from = t(d.lang, "fromHint");
+    if (!isYear(d.year)) d.year = ""; // half typed
     return d;
   }
   let timer = 0;
@@ -171,6 +193,7 @@
     status("");
     const d = draft();
     let ok = true;
+    if (!isYear(d.year)) { showErr("year", "err_year"); ok = false; }
     if (!d.message) { showErr("message", "err_required"); ok = false; }
     if (!d.from) { showErr("from", "err_required"); ok = false; }
     if (!ok) return;
@@ -186,12 +209,12 @@
       if (DEMO) { status("demoSave"); showFriendView(d); return; }
 
       const fd = new FormData();
-      for (const k of ["design", "lang", "greeting", "to", "message", "from", "timeZone"]) fd.append(k, d[k]);
+      for (const k of ["design", "lang", "greeting", "year", "to", "message", "from", "timeZone"]) fd.append(k, d[k]);
       if (state.photoBlob) fd.append("photo", state.photoBlob, "photo.jpg");
       const res = await G.api.call("/api/cards", { method: "POST", body: fd });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        if (body.fields) for (const f in body.fields) showErr(f, "err_required");
+        if (body.fields) for (const f in body.fields) showErr(f, f === "year" ? "err_year" : "err_required");
         status(errKey[body.error] || "err_generic");
         return;
       }
@@ -210,7 +233,7 @@
     $("link").href = url;
     $("view").href = url;
     $("share").classList.toggle("hidden", !navigator.share);
-    $("share").dataset.title = G.i18n.greetingText(card.lang, card.greeting).title;
+    $("share").dataset.title = G.i18n.greetingText(card).title;
     $("result").scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
   $("copy").addEventListener("click", async () => {

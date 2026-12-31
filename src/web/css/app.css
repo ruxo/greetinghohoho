@@ -73,6 +73,8 @@ a { color: var(--gold); }
 .cover-text { position: absolute; left: 40px; right: 40px; top: 170px; bottom: 34px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; text-align: center; font-family: var(--hand); }
 .cover-title { font-size: 40px; font-weight: 600; line-height: 1.2; text-shadow: 0 2px 0 rgba(0,0,0,0.25); }
 .cover-text:lang(th) .cover-title { font-size: 34px; line-height: 1.45; }
+.cover-text .cover-title.with-year { font-size: 36px; } /* the longest title still fits on one line */
+.cover-text:lang(th) .cover-title.with-year { font-size: 32px; }
 .cover-sub { font-size: 19px; opacity: 0.9; }
 .cover-for { margin-top: 10px; font-size: 18px; padding: 2px 14px; border-top: 1px solid currentColor; opacity: 0.95; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -172,6 +174,7 @@ a { color: var(--gold); }
 .field { margin: 0 0 16px; }
 .field > label, .field > .label { display: block; font-size: 14px; font-weight: 600; color: #f2ddbc; margin-bottom: 8px; }
 .field input[type="text"], .field textarea { width: 100%; border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.05); border-radius: 10px; padding: 10px 12px; outline: none; }
+.field input#year { width: 7em; }
 .field textarea { min-height: 150px; resize: vertical; font-family: var(--hand); font-size: 17px; line-height: 1.6; }
 .field input:focus, .field textarea:focus { border-color: var(--gold); background: rgba(255,255,255,0.08); }
 .field .err { color: #ff9b8f; font-size: 13px; margin-top: 4px; min-height: 0; }
