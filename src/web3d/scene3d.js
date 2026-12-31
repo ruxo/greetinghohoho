@@ -41,6 +41,7 @@ const FINISH = {
   "mountain-road": { foil: ["#f0c14b"], holo: [], glow: [] },
   ayutthaya: { foil: ["#f0c56c"], holo: [], glow: ["#ffd08a"] },
   sathorn: { foil: ["#f2b872"], holo: [], glow: ["#ffc46b"] },
+  seaside: { foil: ["#f3cf7a"], holo: [], glow: [] },
 };
 // Polished stays under half metal, which also keeps it out of the glitter in paperMaterial.
 const FIN_PAPER = "rgb(110,235,0)", FIN_FOIL = "rgb(190,80,255)", FIN_POLISHED = "rgb(110,95,105)", FIN_HOLO = "rgb(150,40,140)";
@@ -578,9 +579,10 @@ function when(card) {
 }
 
 const NOTE = { x: 34, y: 128, w: 452, h: 164, scale: 3 };
-async function drawNote(card, palette, photo) {
-  const k = NOTE.scale, c = document.createElement("canvas");
-  c.width = NOTE.w * k; c.height = NOTE.h * k;
+const noteBox = (design) => ({ ...NOTE, ...design.note });
+async function drawNote(card, design, photo) {
+  const { w, h, scale: k } = noteBox(design), palette = design.palette, c = document.createElement("canvas");
+  c.width = w * k; c.height = h * k;
   const x = c.getContext("2d");
   const lang = card.lang === "th" ? "th" : "en";
   const g = x.createLinearGradient(0, 0, 0, c.height);
@@ -895,8 +897,9 @@ function create(host, options) {
 
       // the note with the message
       const noteMat = new THREE.MeshStandardMaterial({ color: "#ddd6c8", roughness: 0.9, metalness: 0, normalMap: grainNormal(), normalScale: new THREE.Vector2(0.25, 0.25) });
-      const note = new THREE.Mesh(new THREE.BoxGeometry(NOTE.w * U, NOTE.h * U, 0.004), [edge, edge, edge, edge, noteMat, edge]);
-      note.position.set((NOTE.x + NOTE.w / 2 - W / 2) * U, (H - NOTE.y - NOTE.h / 2) * U, 0.004);
+      const at = noteBox(design);
+      const note = new THREE.Mesh(new THREE.BoxGeometry(at.w * U, at.h * U, 0.004), [edge, edge, edge, edge, noteMat, edge]);
+      note.position.set((at.x + at.w / 2 - W / 2) * U, (H - at.y - at.h / 2) * U, 0.004);
       note.castShadow = true; note.receiveShadow = true;
       backPivot.add(note);
 
@@ -974,7 +977,7 @@ function create(host, options) {
       built.signKey = signKey;
       built.signFace.visible = true;
     }
-    const noteCanvas = await drawNote(card, built.design.palette, photo);
+    const noteCanvas = await drawNote(card, built.design, photo);
     if (token !== state.token) return;
     if (built.noteMat.map) built.noteMat.map.dispose();
     built.noteMat.map = tex(noteCanvas, true, renderer);

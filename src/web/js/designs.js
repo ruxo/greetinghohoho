@@ -6,6 +6,8 @@
  *  - cover: the art on the outside (what you see when the card is closed)
  *  - layers: pop-up pieces standing on the floor; d = distance of a piece's fold line
  *    from the spine, x = its centre, w/h = its size, all in card pixels.
+ *  - note (optional): { x, w }, where the note with the message sits across the back wall,
+ *    for a design with a piece that would stand in front of the usual place.
  */
 (function (G) {
   "use strict";

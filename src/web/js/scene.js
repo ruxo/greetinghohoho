@@ -239,6 +239,7 @@
       const note = el("div", "note" + (cardData.photoUrl ? " has-photo" : ""), inside);
       note.lang = lang;
       note.style.setProperty("--ink", design.palette.ink);
+      if (design.note) Object.assign(note.style, { left: design.note.x + "px", right: W - design.note.x - design.note.w + "px" });
       if (cardData.photoUrl) {
         const pol = el("div", "polaroid", note);
         const img = el("img", "", pol);
